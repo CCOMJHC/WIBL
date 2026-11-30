@@ -1,4 +1,4 @@
-CONTENT_ROOT=$(realpath "$(dirname $0)/../../../..")
+CONTENT_ROOT=$(realpath "$(dirname $BASH_SOURCE[0])/../../../..")
 
 if [ $# -gt 0 ] && [ "$1" == '--silent' ]; then
   SILENT=1
@@ -16,6 +16,13 @@ if [ $SILENT -ne 1 ]; then
   echo "Using AWS_TF_ROOT: ${AWS_TF_ROOT}"
 fi
 
+# Export our TF_ROOT with a prefix so it can be referenced by outsiders without polluting their namespace
+UPLOAD_SERVER_AWS_TF_ROOT=AWS_TF_ROOT
+export UPLOAD_SERVER_AWS_TF_ROOT
+if [ $SILENT -ne 1 ]; then
+  echo "Using UPLOAD_SERVER_AWS_TF_ROOT: ${UPLOAD_SERVER_AWS_TF_ROOT}"
+fi
+
 ARCHITECTURE=arm64
 #ARCHITECTURE=x86_64
 export ARCHITECTURE
@@ -23,7 +30,7 @@ if [ $SILENT -ne 1 ]; then
   echo "Using ARCHITECTURE: ${ARCHITECTURE}"
 fi
 
-AWS_BUILD='aws-build'
+AWS_BUILD='awsbuild'
 export AWS_BUILD
 if [ $SILENT -ne 1 ]; then
   echo "Using AWS_BUILD: ${AWS_BUILD}"

@@ -21,6 +21,7 @@ terraform init
 
 echo "Running terraform apply..."
 terraform apply \
+  -var "wibl_upload_tf_root=${UPLOAD_SERVER_AWS_TF_ROOT}" \
   -var "wibl_upload_binary_path=${WIBL_UPLOAD_BINARY_PATH}" \
   -var "add_logger_binary_path=${ADD_LOGGER_BINARY_PATH}" \
   -var "wibl_upload_config_path=${WIBL_UPLOAD_CONFIG_PATH}" \

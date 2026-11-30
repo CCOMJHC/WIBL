@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
+set -eu -o pipefail
 
-WIBL_BUILD_LOCATION=$(git rev-parse --show-toplevel)/wibl-python/awsbuild
-ACCOUNT_NUMBER=$(aws sts get-caller-identity --query Account --output text)
-SRC_PATH=$(git rev-parse --show-toplevel)/wibl-python
+CONTENT_ROOT=$(realpath "$(dirname $0)/../../../..")
+source ${CONTENT_ROOT}/scripts/cloud/AWS/Terraform/tf-aws-init.sh
+
 TF_LOG=DEBUG
-terraform refresh -var="src_path=${SRC_PATH}" -var="wibl_build_path=${WIBL_BUILD_LOCATION}" -var="account_number=${ACCOUNT_NUMBER}"
+
+terraform refresh \
+    -var="src_path=${WIBL_PYTHON_ROOT}" \
+    -var="wibl_build_path=${WIBL_BUILD_LOCATION}" \
+    -var="account_number=${AWS_ACCOUNT_NUMBER}" \
+    -var "wibl_upload_tf_root=${UPLOAD_SERVER_AWS_TF_ROOT}" \
+    -var "wibl_upload_binary_path=${WIBL_UPLOAD_BINARY_PATH}" \
+    -var "add_logger_binary_path=${ADD_LOGGER_BINARY_PATH}" \
+    -var "wibl_upload_config_path=${WIBL_UPLOAD_CONFIG_PATH}" \
+    -var "wibl_certs_path=${CERTS_DEST}"

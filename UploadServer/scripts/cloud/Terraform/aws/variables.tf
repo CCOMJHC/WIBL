@@ -4,6 +4,11 @@ variable "aws_region" {
   default     = "us-east-2"
 }
 
+variable "wibl_upload_tf_root" {
+  description = "Path to upload server TF directory"
+  type        = string
+}
+
 variable "wibl_upload_binary_path" {
   description = "Path to upload server compiled binary to be provisioned to the EC2 image"
   type        = string

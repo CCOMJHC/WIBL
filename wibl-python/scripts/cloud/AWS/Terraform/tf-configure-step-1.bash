@@ -2,6 +2,7 @@
 set -eu -o pipefail
 
 CONTENT_ROOT=$(realpath "$(dirname $0)/../../../..")
+source ${CONTENT_ROOT}/scripts/cloud/AWS/Terraform/tf-aws-init.sh
 
 PROVIDER_PREFIX='unhjhctest'
 export PROVIDER_PREFIX
