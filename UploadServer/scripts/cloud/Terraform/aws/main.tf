@@ -115,4 +115,7 @@ module "upload_server" {
   upload_sns_topic_arn           = aws_sns_topic.upload_topic.arn
   vpc_id                         = aws_vpc.main.id
   wibl_tls_certificate_directory = module.wibl_tls.certificate_directory
+  wibl_upload_binary_path        = var.wibl_upload_binary_path
+  add_logger_binary_path         = var.add_logger_binary_path
+  wibl_upload_config_path        = var.wibl_upload_config_path
 }

@@ -176,10 +176,10 @@ Changes to Outputs:
   + security_group_id      = (known after apply)
   + ssh_connection_command = (known after apply)
   + ssh_key_name           = "wibl-upload-server-key"
-  + ssh_private_key_path   = "/Users/miles/ccom-repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
+  + ssh_private_key_path   = "/Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
   + subnet_cidr            = "10.0.1.0/24"
   + subnet_id              = (known after apply)
-  + tls_ca_crt             = "/Users/miles/ccom-repos/WIBL/UploadServer/aws-build/certs/ca.crt"
+  + tls_ca_crt             = "/Users/JANE_USER/repos/WIBL/UploadServer/aws-build/certs/ca.crt"
   + upload_bucket_arn      = (known after apply)
   + upload_topic_arn       = (known after apply)
   + vpc_cidr               = "10.0.0.0/16"
@@ -245,6 +245,8 @@ $ curl --cacert ./aws-build/certs/ca.crt "https://42.23.32.24"
 checkin
 update
 ```
+
+> Note: If you ever need to view the Terraform outputs again, simply run [outputs.bash](scripts/cloud/Terraform/aws/outputs.bash).
 
 Now, you should also be able to make an SSH connection to the EC2 instance by copying and pasting the value of the
 `ssh_connection_command` (note: Answer "yes" when asked if you want to continue connecting, which you should only

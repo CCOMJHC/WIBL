@@ -38,12 +38,12 @@ output "instance_id" {
 
 output "instance_public_ip" {
   description = "Public IP address of the EC2 instance"
-  value       = module.upload_server.ec2_instance_public_ip
+  value       = module.public_ip.public_ip
 }
 
 output "instance_public_ip_dns" {
   description = "Public IP DNS name of the EC2 instance"
-  value       = module.upload_server.ec2_instance_public_dns
+  value       = module.public_ip.public_dns
 }
 
 output "instance_private_ip" {
@@ -68,7 +68,7 @@ output "ssh_private_key_path" {
 
 output "ssh_connection_command" {
   description = "Command to SSH into the instance"
-  value       = "ssh -o 'IdentitiesOnly yes' -i ${module.upload_server.ec2_ssh_private_key_path} ec2-user@${module.upload_server.ec2_instance_public_ip}"
+  value       = "ssh -o 'IdentitiesOnly yes' -i ${module.upload_server.ec2_ssh_private_key_path} ec2-user@${module.public_ip.public_dns}"
 }
 
 output "security_group_id" {
