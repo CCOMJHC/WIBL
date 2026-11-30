@@ -39,6 +39,11 @@ variable "ec2_private_key_dir" {
   type        = string
 }
 
+variable "user_data_script_path" {
+  description = "Path to user data script used to install necessary software packages and setup server directories"
+  type        = string
+}
+
 variable "wibl_upload_binary_path" {
   description = "Path to upload server compiled binary to be provisioned to the EC2 image"
   type        = string

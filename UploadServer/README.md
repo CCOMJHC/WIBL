@@ -158,8 +158,55 @@ by using a website such as [Whats My IP](https://whatsmyip.com).
 > assets to time out and fail.
 
 #### Terraform deployment
-Once you've edited [Terraform variables](scripts/cloud/Terraform/aws/terraform.tfvars) as described above, you can
-deploy the WIBL upload server by using the [create.bash script](scripts/cloud/Terraform/aws/create.bash):
+Once you've edited [Terraform variables](scripts/cloud/Terraform/aws/terraform.tfvars) as described above, you should test to make sure that your configuration 
+is valid using the [plan.bash](scripts/cloud/Terraform/aws/plan.bash) script:
+```shell
+$ ./scripts/cloud/Terraform/aws/plan.bash
+...
+...
+...
+Plan: 35 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + instance_id            = (known after apply)
+  + instance_private_ip    = (known after apply)
+  + instance_public_ip     = (known after apply)
+  + instance_public_ip_dns = (known after apply)
+  + internet_gateway_id    = (known after apply)
+  + security_group_id      = (known after apply)
+  + ssh_connection_command = (known after apply)
+  + ssh_key_name           = "wibl-upload-server-key"
+  + ssh_private_key_path   = "/Users/miles/ccom-repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
+  + subnet_cidr            = "10.0.1.0/24"
+  + subnet_id              = (known after apply)
+  + tls_ca_crt             = "/Users/miles/ccom-repos/WIBL/UploadServer/aws-build/certs/ca.crt"
+  + upload_bucket_arn      = (known after apply)
+  + upload_topic_arn       = (known after apply)
+  + vpc_cidr               = "10.0.0.0/16"
+  + vpc_id                 = (known after apply)
+╷
+│ Warning: Value for undeclared variable
+│
+│ The root module does not declare a variable named "terraform_state_bucket" but a value was found in file "terraform.tfvars". If you meant to use this value, add a "variable" block to the configuration.
+│
+│ To silence these warnings, use TF_VAR_... environment variables to provide certain "global" settings to all configurations in your organization. To reduce the verbosity of these warnings, use the -compact-warnings option.
+╵
+╷
+│ Warning: Value for undeclared variable
+│
+│ The root module does not declare a variable named "terraform_state_key" but a value was found in file "terraform.tfvars". If you meant to use this value, add a "variable" block to the configuration.
+│
+│ To silence these warnings, use TF_VAR_... environment variables to provide certain "global" settings to all configurations in your organization. To reduce the verbosity of these warnings, use the -compact-warnings option.
+╵
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Note: You didn't use the -out option to save this plan, so Terraform can't guarantee to take exactly these actions if you run "terraform apply" now.
+```
+
+> Note: The warnings about undeclared variables (`terraform_state_bucket` and `terraform_state_key`) can be ignored.
+
+Assuming the `plan.bash` command completes successfully, you can then deploy the WIBL upload server by using the [create.bash](scripts/cloud/Terraform/aws/create.bash) script:
 ```shell
 $ ./scripts/cloud/Terraform/aws/create.bash
 ...

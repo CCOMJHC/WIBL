@@ -106,6 +106,7 @@ module "upload_server" {
 
   ami_id                         = var.ami_id
   ec2_private_key_dir            = path.cwd
+  user_data_script_path          = "${path.module}/userdata.sh"
   public_ip_id                   = module.public_ip.id
   public_subnet_id               = aws_subnet.public.id
   upload_bucket_arn              = aws_s3_bucket.upload_bucket.arn

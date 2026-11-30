@@ -152,7 +152,7 @@ resource "aws_instance" "ec2_instance" {
 
   # Use user data to install necessary software packages and
   # setup the server directories
-  user_data = file("${path.module}/userdata.sh")
+  user_data = file(var.user_data_script_path)
 
   # Note: For file provisioning we use the temporary public IP of the instance since trying
   # to use the Elastic IP here won't work because it hasn't been associated yet.
