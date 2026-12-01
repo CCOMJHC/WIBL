@@ -70,15 +70,15 @@ $ ./scripts/cloud/Terraform/aws/terraform-bootstrap.bash
 CONTENT_ROOT: /Users/JANE_USER/repos/WIBL/UploadServer
 Using AWS_TF_ROOT: /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws
 Using ARCHITECTURE: arm64
-Using AWS_BUILD: aws-build
-Using BUILD_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build
-Using CERTS_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/certs
+Using AWS_BUILD: awsbuild
+Using BUILD_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild
+Using CERTS_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs
 Using WIBL_UPLOAD_BINARY: upload-server
-Using WIBL_UPLOAD_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/upload-server
+Using WIBL_UPLOAD_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/upload-server
 Using ADD_LOGGER_BINARY: add-logger
-Using ADD_LOGGER_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/add-logger
+Using ADD_LOGGER_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/add-logger
 Using WIBL_UPLOAD_CONFIG_PROTO: /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/config-aws.json.proto
-Using WIBL_UPLOAD_CONFIG_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/config.json
+Using WIBL_UPLOAD_CONFIG_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/config.json
 Using AWS_PROFILE: wibl-upload-server
 Using TF_VARS: /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/terraform.tfvars
 Using WIBL_UPLOAD_SERVER_PORT: 443
@@ -179,7 +179,7 @@ Changes to Outputs:
   + ssh_private_key_path   = "/Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
   + subnet_cidr            = "10.0.1.0/24"
   + subnet_id              = (known after apply)
-  + tls_ca_crt             = "/Users/JANE_USER/repos/WIBL/UploadServer/aws-build/certs/ca.crt"
+  + tls_ca_crt             = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
   + upload_bucket_arn      = (known after apply)
   + upload_topic_arn       = (known after apply)
   + vpc_cidr               = "10.0.0.0/16"
@@ -226,7 +226,7 @@ ssh_key_name = "wibl-upload-server-key"
 ssh_private_key_path = "/Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
 subnet_cidr = "10.0.1.0/24"
 subnet_id = "subnet-01fb0bb7c651868d5"
-tls_ca_crt = "/Users/JANE_USER/repos/WIBL/UploadServer/aws-build/certs/ca.crt"
+tls_ca_crt = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
 upload_bucket_arn = "arn:aws:s3:::unhjhc-wibl-upload-server-incoming"
 upload_topic_arn = "arn:aws:sns:us-east-2:XXXXXXXXXXXX:unhjhc-wibl-upload-server-conversion"
 vpc_cidr = "10.0.0.0/16"
@@ -241,7 +241,7 @@ the `instance_public_ip` to make an HTTPS request using `curl` (to which you'll 
 `tls_ca_crt` variable as the `--cacert` option) to test that your WIBL upload server instance is running and 
 accessible via the internet:
 ```shell
-$ curl --cacert ./aws-build/certs/ca.crt "https://42.23.32.24" 
+$ curl --cacert ./awsbuild/certs/ca.crt "https://42.23.32.24" 
 checkin
 update
 ```
@@ -333,7 +333,7 @@ Then, in a separate terminal window, use `curl` to POST dummy data to the `/chec
 ```shell
 $ curl -v --http1.1 \
         -u TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A:CC0E1FE1-46CA-4768-93A7-2252BF748118 \
-        --cacert ./aws-build/certs/ca.crt --fail-with-body "https://42.23.32.24/checkin" \                           
+        --cacert ./awsbuild/certs/ca.crt --fail-with-body "https://42.23.32.24/checkin" \                           
   -H 'Content-Type: application/json' \
   --data @-<<EOF
 {
@@ -370,7 +370,7 @@ EOF
 * Connected to 42.23.32.24 (42.23.32.24) port 443
 * ALPN: curl offers http/1.1
 * (304) (OUT), TLS handshake, Client hello (1):
-*  CAfile: ./aws-build/certs/ca.crt
+*  CAfile: ./awsbuild/certs/ca.crt
 *  CApath: none
 * (304) (IN), TLS handshake, Server hello (2):
 * (304) (IN), TLS handshake, Unknown (8):
@@ -428,7 +428,7 @@ MD5_DIGEST=$(md5sum --quiet $WIBL_FILE)
 
 curl -v --http1.1 \
 	-u TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A:CC0E1FE1-46CA-4768-93A7-2252BF748118 \
-	--cacert ./aws-build/certs/ca.crt --fail-with-body "https://42.23.32.24/update" \
+	--cacert ./awsbuild/certs/ca.crt --fail-with-body "https://42.23.32.24/update" \
 	-H 'accept: application/json' \
     -H 'Content-Type: application/octet-stream' \
     -H "Digest: md5=$MD5_DIGEST" \
@@ -441,7 +441,7 @@ curl -v --http1.1 \
 * Connected to 42.23.32.24 (42.23.32.24) port 443
 * ALPN: curl offers http/1.1
 * (304) (OUT), TLS handshake, Client hello (1):
-*  CAfile: ./aws-build/certs/ca.crt
+*  CAfile: ./awsbuild/certs/ca.crt
 *  CApath: none
 * (304) (IN), TLS handshake, Server hello (2):
 * (304) (IN), TLS handshake, Unknown (8):

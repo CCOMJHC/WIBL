@@ -47,25 +47,25 @@ variable "user_data_script_path" {
 variable "wibl_upload_binary_path" {
   description = "Path to upload server compiled binary to be provisioned to the EC2 image"
   type        = string
-  default     = "aws-build/upload-server"
+  default     = "awsbuild/upload-server"
 }
 
 variable "add_logger_binary_path" {
   description = "Path to add-logger compiled binary to be provisioned to the EC2 image"
   type        = string
-  default     = "aws-build/add-logger"
+  default     = "awsbuild/add-logger"
 }
 
 variable "wibl_upload_config_path" {
   description = "Path to upload server config file to be provisioned to the EC2 image"
   type        = string
-  default     = "aws-build/config.json"
+  default     = "awsbuild/config.json"
 }
 
 variable "wibl_certs_path" {
   description = "Path to upload server TLS certificate files to be provisioned to the EC2 image"
   type        = string
-  default     = "aws-build/certs"
+  default     = "awsbuild/certs"
 }
 
 variable "upload_bucket_name" {
