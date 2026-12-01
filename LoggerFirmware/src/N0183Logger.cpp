@@ -704,8 +704,9 @@ void Logger::ProcessMessages(void)
                 m_logManager->UpdateTimeofday();
             }
 
-            Serialisable s;
+            Serialisable s(sizeof(uint64_t) + sizeof(uint8_t) + sentence->Length());
             s += sentence->Timestamp();
+            s += static_cast<uint8_t>(channel);
             s += sentence->Contents();
             m_logManager->Record(logger::Manager::PacketIDs::Pkt_NMEAString, s);
         }

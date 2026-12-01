@@ -169,13 +169,14 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
     last_elapsed = 0
 
     stats = PktStats(fault_limit) # Reset statistics so that we don't double count on the second pass
-    
+    pkt_count: int = 0
     for pkt in packets:
         # There are some informational packets in the file that we can handle even if they
         # don't have assigned elapsed times; we deal with these first so that we can then
         # safely ignore any packets that are not time-enabled.
         pkt_name = pkt.name()
-        stats.Observed(pkt_name)
+        if pkt_name != "SerialString":
+            stats.Observed(pkt_name)
         match pkt_name:
             case 'SerialiserVersion':
                 if protocol_version(pkt.major, pkt.minor) > maximum_version:
@@ -189,6 +190,7 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
         
         # After this point, any packet that we're interested in has to have an elapsed time assigned
         if pkt.elapsedcount() < 0:
+            pkt_count += 1
             continue
 
         # We need to check that the elapsed µs counter hasn't wrapped around since
@@ -196,6 +198,7 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
         # This method is very simple, and will fail mightily if the elapsed times in
         # the log file are not sequential and monotonic (modulo the elapsed_time_quantum).
         if pkt.elapsedcount() < last_elapsed:
+            print(f'DEBUG: applying time quantum on wraparound, packet {pkt_count} ({pkt_name}) with elapsed = {pkt.elapsedcount()} against last elapsed {last_elapsed}.')
             elapsed_offset = elapsed_offset + elapsed_time_quantum
         last_elapsed = pkt.elapsedcount()
         pkt_elapsed: int = last_elapsed + elapsed_offset
@@ -216,6 +219,7 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
             case 'SerialString':
                 try:
                     pkt_name = pkt.data[3:6].decode('UTF-8')
+                    stats.Observed(pkt_name)
                     data = pkt.data.decode('UTF-8')
                     if stats.FaultCount(pkt_name) == stats.fault_limit:
                         print(f'Warning: too many errors on packet {pkt_name}; supressing further reporting.')
@@ -286,6 +290,8 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
                         print(f'Decode error: {e}')
                     stats.Fault(pkt_name, PktFaults.DecodeFault)
                     continue
+        pkt_count += 1
+
     if verbose:
         print('Reference time table length = ', time_table.n_points())
         print('Position table length = ', position_table.n_points())

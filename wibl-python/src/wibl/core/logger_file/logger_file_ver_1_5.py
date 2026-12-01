@@ -935,15 +935,16 @@ class SerialString(BaseDataPacket):
             self.data_constructor(**kwargs)
 
     def buffer_constructor(self, buffer: bytes) -> None:
-        string_length = len(buffer) - 8
-        (elapsed_time, data) = struct.unpack(f'<Q{string_length}s', buffer)
+        string_length = len(buffer) - 9 # 8B (elapsed time uint64_t) + 1B (channel number)
+        (elapsed_time, channel, data) = struct.unpack(f'<QB{string_length}s', buffer)
         ## Serial data encapsulated in the packet
+        self.channel = channel
         self.data = data
         super().__init__(elapsed_time)
 
     def payload(self) -> bytes:
         data_len = len(self.data)
-        buffer = struct.pack(f'<Q{data_len}s', self.elapsed, self.data)
+        buffer = struct.pack(f'<QB{data_len}s', self.elapsed, self.channel, self.data)
         return buffer
 
     def id(self) -> int:
@@ -952,10 +953,12 @@ class SerialString(BaseDataPacket):
     ## Generate a synthetic packet from keyword specification
     #
     # This generates a synthetic packet from keywords.  Expected keywords are:
-    #   'elapsed': Elapsed time (ms) since logger boot
-    #   'payload':      A NMEA0183-formatted sentence, complete with leading '$' and tailing CRC
+    #   'elapsed': Elapsed time (pseudo-µs) since logger boot
+    #   'channel': Channel number associated with the sentence (uint8_t)
+    #   'payload': A NMEA0183-formatted sentence, complete with leading '$' and tailing CRC
     def data_constructor(self, **kwargs) -> None:
         try:
+            self.channel = kwargs['channel']
             self.data = kwargs['payload']
             super().__init__(kwargs['elapsed'])
         except KeyError as e:
@@ -977,7 +980,7 @@ class SerialString(BaseDataPacket):
     # \param self   Pointer to the object
     # \return String representation of the object
     def __str__(self):
-        rtn = super().__str__() + f' {self.name()}: payload = |{self.data}|'
+        rtn = super().__str__() + f' {self.name()}: channel = {self.channel}, payload = |{self.data}|'
         return rtn
 
 

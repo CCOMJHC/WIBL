@@ -33,8 +33,9 @@ from enum import Enum
 
 
 ## Exception indicating that the caller asked for a packet type that is not being tracked
-class NoSuchPacket(Exception):
-    pass
+class NoSuchPacket(ValueError):
+    def __init__(self, name: str) -> None:
+        super().__init__(f'Packet Name: {name}')
 
 ## Encapsulate the different types of faults that can be reported
 #
@@ -226,7 +227,7 @@ class PktStats:
     # \return Total number of faults registered for the given packet
     def FaultCount(self, name: str) -> int:
         if name not in self.packets:
-            raise NoSuchPacket()
+            raise NoSuchPacket(name)
         return self.packets[name].FaultCount()
     
     ## Generate a printable representation of the statistics for all of the packets observed

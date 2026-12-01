@@ -120,6 +120,7 @@ class InterpTable:
                 raise NoSuchVariable()
         rtn = []
         for yvar in yvars:
+            print(f'DEBUG: interpolating for variable {yvar}, type {type(self.vars[yvar][0])} on index type {type(self.vars["ind"][0])}')
             rtn.append(np.interp(x, self.vars['ind'], self.vars[yvar]))
         return rtn
     
