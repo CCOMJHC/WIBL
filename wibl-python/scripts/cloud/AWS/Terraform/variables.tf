@@ -226,6 +226,49 @@ variable "auth_file_name" {
     default = "default_auth.txt"
 }
 
+# UploadServer variables
+variable "wibl_upload_tf_root" {
+    description = "Path to upload server TF directory"
+    type        = string
+    default     = "../UploadServer/scripts/cloud/Terraform/aws"
+}
+
+variable "wibl_upload_binary_path" {
+  description = "Path to upload server compiled binary to be provisioned to the EC2 image"
+  type        = string
+  default     = "aws-build/upload-server"
+}
+
+variable "add_logger_binary_path" {
+  description = "Path to add-logger compiled binary to be provisioned to the EC2 image"
+  type        = string
+  default     = "aws-build/add-logger"
+}
+
+variable "wibl_upload_config_path" {
+  description = "Path to upload server config file to be provisioned to the EC2 image"
+  type        = string
+  default     = "aws-build/config.json"
+}
+
+variable "wibl_certs_path" {
+  description = "Path to upload server TLS certificate files to be provisioned to the EC2 image"
+  type        = string
+  default     = "aws-build/certs"
+}
+
+variable "upload_server_instance_type" {
+  description = "EC2 instance type"
+  type        = string
+  default     = "t4g.micro"
+}
+
+variable "upload_server_ami_ids" {
+  description = "AMI ID for the EC2 instance"
+  type        = map(string)
+}
+
+# Terraform backend variables
 variable "terraform_state_bucket" {
     description = "The name given to the s3 bucket that holds the terraform state document"
     type = string

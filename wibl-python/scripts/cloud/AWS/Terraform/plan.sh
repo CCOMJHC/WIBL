@@ -8,7 +8,7 @@ terraform init -backend-config=backend.hcl && \
   terraform plan \
     -var="src_path=${WIBL_PYTHON_ROOT}" \
     -var="wibl_build_path=${WIBL_BUILD_LOCATION}" \
-    -var="account_number=${ACCOUNT_NUMBER}" \
+    -var="account_number=${AWS_ACCOUNT_NUMBER}" \
     -var "wibl_upload_tf_root=${UPLOAD_SERVER_AWS_TF_ROOT}" \
     -var "wibl_upload_binary_path=${WIBL_UPLOAD_BINARY_PATH}" \
     -var "add_logger_binary_path=${ADD_LOGGER_BINARY_PATH}" \

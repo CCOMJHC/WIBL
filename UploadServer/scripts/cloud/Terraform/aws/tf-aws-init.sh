@@ -17,7 +17,7 @@ if [ $SILENT -ne 1 ]; then
 fi
 
 # Export our TF_ROOT with a prefix so it can be referenced by outsiders without polluting their namespace
-UPLOAD_SERVER_AWS_TF_ROOT=AWS_TF_ROOT
+UPLOAD_SERVER_AWS_TF_ROOT=${AWS_TF_ROOT}
 export UPLOAD_SERVER_AWS_TF_ROOT
 if [ $SILENT -ne 1 ]; then
   echo "Using UPLOAD_SERVER_AWS_TF_ROOT: ${UPLOAD_SERVER_AWS_TF_ROOT}"

@@ -78,3 +78,11 @@ frontend_db_name = "${PROVIDER_PREFIX}frontendDB"
 
 # 1 = debug mode is on, 0 = debug mode is off
 debug_mode = 0
+
+# UploadSurvey variables
+upload_server_instance_type = "t4g.micro"  # ARM64-based AWS Graviton2 processor: 2 vCPUs, 1 GiB memory
+upload_server_ami_ids = {
+  "us-east-1"    = "ami-0358f644d7299878d" # Amazon Linux 2023 ARM64
+  "us-east-2"    = "ami-0764618e562d41deb" # Amazon Linux 2023 ARM64
+  "ca-central-1" = "ami-0a8d9645d76629a78"  # Amazon Linux 2023 ARM64
+}
