@@ -19,6 +19,9 @@ origin_secret = "default"
 # 1 = Use the production DCDB URL, 0 = Use the test DCDB URL
 DCDB_mode = 0
 
+# Public IP addresses that can access the UploadSurvey via SSH. MUST be changed, see README.
+upload_server_ssh_cidr_block = "127.0.0.1/32"
+
 # ----------------------------------
 # Values that are optional to change
 # ----------------------------------

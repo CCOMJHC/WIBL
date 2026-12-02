@@ -93,6 +93,9 @@ resource "aws_subnet" "public_subnet_1" {
     vpc_id = aws_vpc.main_vpc.id
     cidr_block = "10.0.2.0/24"
     availability_zone = "${var.region}b"
+    # Enable public IP on launch so that the UploadServer is reachable at boot, enabling us to
+    # deploy assets before the public IP address is associated with the instance.
+    map_public_ip_on_launch = true
     tags = {
       Name = "wibl-public"
     }

@@ -268,6 +268,11 @@ variable "upload_server_ami_ids" {
   type        = map(string)
 }
 
+variable "upload_server_ssh_cidr_block" {
+  description = "CIDR block allowed to SSH into the instance"
+  type        = string
+}
+
 # Terraform backend variables
 variable "terraform_state_bucket" {
     description = "The name given to the s3 bucket that holds the terraform state document"

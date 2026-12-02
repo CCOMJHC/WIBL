@@ -170,16 +170,16 @@ Plan: 35 to add, 0 to change, 0 to destroy.
 Changes to Outputs:
   + instance_id            = (known after apply)
   + instance_private_ip    = (known after apply)
-  + instance_public_ip     = (known after apply)
-  + instance_public_ip_dns = (known after apply)
+  + upload_server_public_ip     = (known after apply)
+  + upload_server_public_ip_dns = (known after apply)
   + internet_gateway_id    = (known after apply)
   + security_group_id      = (known after apply)
-  + ssh_connection_command = (known after apply)
+  + upload_server_ssh_connection_command = (known after apply)
   + ssh_key_name           = "wibl-upload-server-key"
   + ssh_private_key_path   = "/Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
   + subnet_cidr            = "10.0.1.0/24"
   + subnet_id              = (known after apply)
-  + tls_ca_crt             = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
+  + upload_server_ca_crt             = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
   + upload_bucket_arn      = (known after apply)
   + upload_topic_arn       = (known after apply)
   + vpc_cidr               = "10.0.0.0/16"
@@ -218,15 +218,15 @@ Outputs:
 
 instance_id = "i-0d996ff6c33dbb700"
 instance_private_ip = "10.0.1.77"
-instance_public_ip = "42.23.32.24"
+upload_server_public_ip = "42.23.32.24"
 internet_gateway_id = "igw-01b0970g42ac855f0"
 security_group_id = "sg-0b93e7d5e82759e1e"
-ssh_connection_command = "ssh -o 'IdentitiesOnly yes' -i /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem ec2-user@42.23.32.24"
+upload_server_upload_server_ssh_connection_command = "ssh -o 'IdentitiesOnly yes' -i /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem ec2-user@42.23.32.24"
 ssh_key_name = "wibl-upload-server-key"
 ssh_private_key_path = "/Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
 subnet_cidr = "10.0.1.0/24"
 subnet_id = "subnet-01fb0bb7c651868d5"
-tls_ca_crt = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
+upload_server_ca_crt = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
 upload_bucket_arn = "arn:aws:s3:::unhjhc-wibl-upload-server-incoming"
 upload_topic_arn = "arn:aws:sns:us-east-2:XXXXXXXXXXXX:unhjhc-wibl-upload-server-conversion"
 vpc_cidr = "10.0.0.0/16"
@@ -235,10 +235,12 @@ vpc_id = "vpc-0e7990ba6c2518eb2"
 e1d270a9089efca544749da23f5c65a154ebb49972b4b4ae86b36fe1f8b70d18
 ```
 
+#### Configuring and testing UploadServer
+
 The `create.bash` script creates a lot of output, most of which has been omitted above. At the end you'll see the 
-Terraform outputs, in particular the `instance_public_ip` and `ssh_connection_command` variables. You can now use 
-the `instance_public_ip` to make an HTTPS request using `curl` (to which you'll have to pass the value of the 
-`tls_ca_crt` variable as the `--cacert` option) to test that your WIBL upload server instance is running and 
+Terraform outputs, in particular the `upload_server_public_ip` and `upload_server_ssh_connection_command` variables. You can now use 
+the `upload_server_public_ip` to make an HTTPS request using `curl` (to which you'll have to pass the value of the 
+`upload_server_ca_crt` variable as the `--cacert` option) to test that your WIBL upload server instance is running and 
 accessible via the internet:
 ```shell
 $ curl --cacert ./awsbuild/certs/ca.crt "https://42.23.32.24" 
@@ -249,7 +251,7 @@ update
 > Note: If you ever need to view the Terraform outputs again, simply run [outputs.bash](scripts/cloud/Terraform/aws/outputs.bash).
 
 Now, you should also be able to make an SSH connection to the EC2 instance by copying and pasting the value of the
-`ssh_connection_command` (note: Answer "yes" when asked if you want to continue connecting, which you should only
+`upload_server_ssh_connection_command` (note: Answer "yes" when asked if you want to continue connecting, which you should only
 be asked the first time you connect):
 ```shell
 $ ssh -o 'IdentitiesOnly yes' -i /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem ec2-user@42.23.32.24
@@ -329,7 +331,8 @@ $ sudo -u wibl tail -f /usr/local/wibl/upload-server/log/*.log
 time=2025-10-14T19:19:24.106Z level=INFO msg="starting server on :443"
 ```
 
-Then, in a separate terminal window, use `curl` to POST dummy data to the `/checkin` endpoint:
+Then, in a separate terminal window, use `curl` to POST dummy data to the `/checkin` endpoint using the IP address
+from the Terraform output variable `upload_server_public_ip`:
 ```shell
 $ curl -v --http1.1 \
         -u TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A:CC0E1FE1-46CA-4768-93A7-2252BF748118 \
@@ -503,6 +506,79 @@ time=2025-10-14T19:59:47.332Z level=DEBUG msg="TRANS: sending |{\"status\":\"suc
 128.2.3.4 - TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A [14/Oct/2025:19:59:47 +0000] "POST /update HTTP/1.1" 200 262144 - curl/8.7.1
 
 ...
+```
+
+##### Stopping or (re)starting UploadServer
+If you ever need to stop or restart your upload server process, log into your EC2 instance via SSH as described above.
+Then, first, use `systemctl` to check the status of your upload server:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ systemctl status wibl-upload-server
+● wibl-upload-server.service - WIBL upload-server
+     Loaded: loaded (/etc/systemd/system/wibl-upload-server.service; enabled; preset: disabled)
+     Active: active (running) since Wed 2026-12-02 18:51:22 UTC; 4min 55s ago
+   Main PID: 29766 (upload-server)
+      Tasks: 5 (limit: 1076)
+     Memory: 2.6M
+        CPU: 31ms
+     CGroup: /system.slice/wibl-upload-server.service
+             └─29766 /usr/local/wibl/upload-server/bin/upload-server -config /usr/local/wibl/upload-server/e>
+
+Dec 02 18:51:22 ip-10-0-2-111.ec2.internal systemd[1]: Starting wibl-upload-server.service - WIBL upload-serv>
+Dec 02 18:51:22 ip-10-0-2-111.ec2.internal systemd[1]: Started wibl-upload-server.service - WIBL upload-serve>
+Dec 02 18:51:22 ip-10-0-2-111.ec2.internal upload-server[29766]: time=2026-12-02T18:51:22.955Z level=INFO msg>
+Dec 02 18:51:48 ip-10-0-2-111.ec2.internal upload-server[29766]: 2026/12/02 18:51:48.277118 http: TLS handsh
+```
+
+You can stop the UploadServer process as follows:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ sudo systemctl stop wibl-upload-server
+```
+
+...check status again, confirming shutdown:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ systemctl status wibl-upload-server
+○ wibl-upload-server.service - WIBL upload-server
+     Loaded: loaded (/etc/systemd/system/wibl-upload-server.service; enabled; preset: disabled)
+     Active: inactive (dead) since Wed 2026-12-02 18:59:19 UTC; 3s ago
+   Duration: 37.475s
+    Process: 30033 ExecStart=/usr/local/wibl/upload-server/bin/upload-server -config /usr/local/wibl/upload->
+   Main PID: 30033 (code=killed, signal=TERM)
+        CPU: 6ms
+
+Dec 02 18:58:42 ip-10-0-2-111.ec2.internal systemd[1]: Starting wibl-upload-server.service - WIBL upload-serv>
+Dec 02 18:58:42 ip-10-0-2-111.ec2.internal systemd[1]: Started wibl-upload-server.service - WIBL upload-serve>
+Dec 02 18:58:42 ip-10-0-2-111.ec2.internal upload-server[30033]: time=2026-12-02T18:58:42.266Z level=INFO msg>
+Dec 02 18:59:19 ip-10-0-2-111.ec2.internal systemd[1]: Stopping wibl-upload-server.service - WIBL upload-serv>
+Dec 02 18:59:19 ip-10-0-2-111.ec2.internal systemd[1]: wibl-upload-server.service: Deactivated successfully.
+Dec 02 18:59:19 ip-10-0-2-111.ec2.internal systemd[1]: Stopped wibl-upload-server.service - WIBL upload-serve>
+```
+
+...start it again:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ sudo systemctl start wibl-upload-server
+```
+
+Check status and see that it has been recently started:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ systemctl status wibl-upload-server
+● wibl-upload-server.service - WIBL upload-server
+     Loaded: loaded (/etc/systemd/system/wibl-upload-server.service; enabled; preset: disabled)
+     Active: active (running) since Wed 2026-12-02 19:00:37 UTC; 3s ago
+   Main PID: 30168 (upload-server)
+      Tasks: 5 (limit: 1076)
+     Memory: 2.4M
+        CPU: 5ms
+     CGroup: /system.slice/wibl-upload-server.service
+             └─30168 /usr/local/wibl/upload-server/bin/upload-server -config /usr/local/wibl/upload-server/e>
+
+Dec 02 19:00:37 ip-10-0-2-111.ec2.internal systemd[1]: Starting wibl-upload-server.service - WIBL upload-serv>
+Dec 02 19:00:37 ip-10-0-2-111.ec2.internal systemd[1]: Started wibl-upload-server.service - WIBL upload-serve>
+Dec 02 19:00:37 ip-10-0-2-111.ec2.internal upload-server[30168]: time=2026-12-02T19:00:37.623Z level=INFO msg>
+```
+
+Or simply restart in one command:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ sudo systemctl restart wibl-upload-server
 ```
 
 ##### Log rotation and viewing logs in AWS CloudWatch

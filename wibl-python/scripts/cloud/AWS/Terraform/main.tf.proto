@@ -136,37 +136,38 @@ module "configure-lambda" {
 }
 
 # Configure WIBL UploadServer
-module "public_ip" {
+module "public-ip" {
   source = "${UPLOAD_SERVER_AWS_TF_ROOT}/modules/public_ip"
 }
 
-module "wibl_tls" {
-  depends_on = [module.public_ip]
+module "wibl-tls" {
+  depends_on = [module.public-ip]
   source = "${UPLOAD_SERVER_AWS_TF_ROOT}/modules/wibl_tls"
 
   out_dir = var.wibl_certs_path
-  server_common_name = module.public_ip.public_dns
-  server_cert_dns_names = [module.public_ip.public_dns]
-  server_cert_ip_addrs =  [module.public_ip.public_ip]
+  server_common_name = module.public-ip.public_dns
+  server_cert_dns_names = [module.public-ip.public_dns]
+  server_cert_ip_addrs =  [module.public-ip.public_ip]
 }
 
-module "upload_server" {
-  depends_on = [module.public_ip, module.wibl_tls]
+module "upload-server" {
+  depends_on = [module.public-ip, module.wibl-tls]
   source = "${UPLOAD_SERVER_AWS_TF_ROOT}/modules/upload_server"
 
   instance_type                  = var.upload_server_instance_type
   ami_id                         = var.upload_server_ami_ids[var.region]
   ec2_private_key_dir            = path.cwd
   user_data_script_path          = "${var.wibl_upload_tf_root}/userdata.sh"
-  public_ip_id                   = module.public_ip.id
+  public_ip_id                   = module.public-ip.id
   public_subnet_id               = module.configure-manager-ecs.public_subnet1
   upload_bucket_arn              = module.configure-buckets.incoming_bucket_arn
   upload_bucket_name             = module.configure-buckets.incoming_bucket_full_name
   upload_sns_topic_name          = module.configure-sns.conversion_topic_name
   upload_sns_topic_arn           = module.configure-sns.conversion_topic_arn
   vpc_id                         = module.configure-manager-ecs.main_vpc_id
-  wibl_tls_certificate_directory = module.wibl_tls.certificate_directory
+  wibl_tls_certificate_directory = module.wibl-tls.certificate_directory
   wibl_upload_binary_path        = var.wibl_upload_binary_path
   add_logger_binary_path         = var.add_logger_binary_path
   wibl_upload_config_path        = var.wibl_upload_config_path
+  ssh_cidr_block                 = var.upload_server_ssh_cidr_block
 }

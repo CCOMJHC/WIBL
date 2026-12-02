@@ -13,8 +13,30 @@ $ terraform output frontend_hostname
 To log into your instance of the WIBL frontend, use the `superuser_username` and `superuser_password` you 
 specified in the file `terraform.tfvars` file, as instructed in the instructions below.
 
-You can post dummy test data to the system using the [test_lambda.sh](test/test_lambda.sh) script. To do
-so, you'll first need to create a Python virtual environment:
+You can upload dummy test data to your upload server using the [test-upload-server.sh](test/test-upload-server.sh)
+script. You need to pass in a logger ID and password:
+```shell
+$ ./test/test-upload-server.sh TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A 3D570770-880B-4AA5-8701-14CEDD0B7F0F
+```
+
+The output from `test-upload-server.sh` should end in something like the following lines:
+```shell
+* upload completely sent off: 1709613 bytes
+< HTTP/1.1 200 OK
+< Content-Type: application/json
+< Date: Wed, 02 Dec 2026 20:29:57 GMT
+< Content-Length: 20
+<
+* Connection #0 to host 54.198.51.118 left intact
+{"status":"success"}%
+```
+
+Finally, use your instance of WIBL frontend to examine the processing metadata for the test file.
+
+Alternatively, you can also post dummy test data to the system using the [test_lambda.sh](test/test_lambda.sh) script. 
+This will not use the upload server, but will upload data into your `incoming_bucket_name` S3 bucket and then use 
+the `conversion_start_lambda_name` lambda to trigger processing for the file uploaded to S3. To use `test_lambda.sh`, 
+you'll first need to create a Python virtual environment:
 ```shell
 $ python3 -m venv venv-test && \
   source venv-test/bin/activate && \
@@ -54,6 +76,7 @@ following JSON document as the contents of the policy:
 			"Effect": "Allow",
 			"Action": [
 				"ec2:AllocateAddress",
+                "ec2:AssociateAddress",
 				"ec2:AssociateRouteTable",
 				"ec2:AttachInternetGateway",
 				"ec2:AuthorizeSecurityGroupEgress",
@@ -208,6 +231,7 @@ to do so is located [here](./generate_secret.sh).
 - `origin_secret`: This password phrase adds an extra level of security between the CloudFront module and the 
 frontend's load balancer. Run the generate_secret script again to create a new value.
 - `DCDB_mode`: By default the test mode is active. To switch to using the production URL, set this variable to 1.
+- `upload_server_ssh_cidr_block`: This controls the range of public IP addresses that can access the [UploadServer](../../../../../UploadServer/README.md) via SSH. You *must* change this from the default, which is `127.0.0.1/32' (and will not allow any SSH access, which will cause deployment of the UploadServer to fail). For example, if your public IP address is "128.2.3.4" you would set `upload_server_ssh_cidr_block` to "128.2.3.4/32". You can find the public IPv4 address that your computer is currently using by using a website such as [Whats My IP](https://whatsmyip.com). You can specify IP address ranges my modifying the number after "/" (a value of "32" indicates a single address). For more information, see [here](https://en.wikipedia.org/wiki/Classless_Inter-Domain_Routing).
 
 #### Variables That Can Optionally Changed: 
 - `frontend_db_size`/`manager_db_size`: This variable sets the size, in gigabytes, of the respective databases. The frontend database only contains bookkeeping information for user logins and common caching while the manager database contains 
@@ -275,7 +299,35 @@ build.
 
 > Note: If you experience the error, **Error: Backend configuration changed**, then run the [tf-reconfigure.sh](./tf-reconfigure.sh) script and try to build again.
 
-#### IMPORTANT: The system can take upwards of 15 to 25 minutes to fully build or destroy.
+> IMPORTANT: The system can take upwards of 15 to 25 minutes to fully build or destroy.
+
+Once Terraform successfully creates all AWS resources, you will see a series of outputs:
+```shell
+...
+...
+...
+Apply complete! Resources: 161 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+architecture = "arm64"
+conversion_lambda_name = "unhjhctest-wibl-conversion-lambda"
+conversion_start_lambda_name = "unhjhctest-wibl-conversion-start-lambda"
+frontend_hostname = "1q2w3e4r5t6y7u.cloudfront.net"
+incoming_bucket_name = "unhjhctest-wibl-incoming-bucket-XXXXXXXXXXXX-us-east-1-an"
+python_version = "3.14"
+submission_lambda_name = "unhjhctest-wibl-submission-lambda"
+upload_server_ca_crt = "/Users/miles/ccom-repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
+upload_server_public_dns = "ec2-111-111-111-111.compute-1.amazonaws.com"
+upload_server_public_ip = "111.111.111.111"
+upload_server_ssh_connection_command = "ssh -o 'IdentitiesOnly yes' -i /Users/JANE_USER/repos/WIBL/wibl-python/scripts/cloud/AWS/Terraform/wibl-upload-server-key.pem ec2-user@ec2-111-111-111-111.compute-1.amazonaws.com"
+validation_lambda_name = "unhjhctest-wibl-validation-lambda"
+wibl_aws_region = "us-east-1"
+```
+
+See the "Configuring and testing UploadServer" section of the UploadServer 
+[README](../../../../../UploadServer/README.md) to learn how to set up the upload server component of your WIBL cloud 
+processing deployment and verify that everything is working as expected.
 
 ### Updating an exising system
 To update an existing system, simply run `build.sh` again. You may get an error such as the following:
