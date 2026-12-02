@@ -115,7 +115,7 @@ data "aws_iam_policy_document" "ec2_instance_role_policy_doc" {
 }
 
 resource "aws_iam_role" "ec2_instance" {
-  name = "wibl_upload_ec2_instance_role"
+  name = var.wibl_upload_ec2_instance_role_name
   assume_role_policy = data.aws_iam_policy_document.ec2_instance_role_policy_doc.json
 }
 

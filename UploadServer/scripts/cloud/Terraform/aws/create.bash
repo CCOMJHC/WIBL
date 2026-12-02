@@ -2,7 +2,6 @@
 set -eu -o pipefail
 
 CONTENT_ROOT=$(realpath "$(dirname $0)/../../../..")
-
 source ${CONTENT_ROOT}/scripts/cloud/Terraform/aws/tf-aws-init.sh
 
 echo "Building WIBL upload-server binary..."

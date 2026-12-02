@@ -29,6 +29,12 @@ variable "upload_sns_topic_arn" {
   type        = string
 }
 
+variable "wibl_upload_ec2_instance_role_name" {
+  description = "Name of upload server EC2 instance role"
+  type        = string
+  default     = "wibl_upload_ec2_instance_role"
+}
+
 variable "wibl_tls_certificate_directory" {
   description = "Directory where TLS certs are stored"
   type        = string
