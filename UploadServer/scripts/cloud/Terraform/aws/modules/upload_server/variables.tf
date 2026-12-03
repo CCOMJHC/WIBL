@@ -35,6 +35,12 @@ variable "wibl_upload_ec2_instance_role_name" {
   default     = "wibl_upload_ec2_instance_role"
 }
 
+variable "wibl_upload_iam_instance_profile_name" {
+  description = "Name of IAM instance profile for upload server"
+  type        = string
+  default     = "wibl_upload_profile"
+}
+
 variable "wibl_tls_certificate_directory" {
   description = "Directory where TLS certs are stored"
   type        = string

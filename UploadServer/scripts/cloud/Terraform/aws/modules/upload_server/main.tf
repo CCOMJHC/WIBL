@@ -135,7 +135,7 @@ resource "aws_iam_role_policy_attachment" "cloud_watch_policy" {
 }
 
 resource "aws_iam_instance_profile" "wibl_upload" {
-  name = "wibl_upload_profile"
+  name = var.wibl_upload_iam_instance_profile_name
   role = aws_iam_role.ec2_instance.name
 }
 
