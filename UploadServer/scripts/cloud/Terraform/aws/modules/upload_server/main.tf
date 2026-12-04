@@ -3,7 +3,7 @@ data "aws_caller_identity" "current" {}
 # Generate SSH key pair
 resource "tls_private_key" "ec2_key" {
   algorithm = "RSA"
-  rsa_bits  = 4096
+  rsa_bits  = 8192
 }
 
 resource "aws_eip" "wibl_upload_ip" {

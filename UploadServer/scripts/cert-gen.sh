@@ -32,7 +32,7 @@ mkdir -p ${OUT_DIR}
 
 function generate_CA () {
    echo "$SUBJECT_CA"
-   openssl req -x509 -nodes -sha256 -newkey rsa:2048 -subj "$SUBJECT_CA"  -days 365 \
+   openssl req -x509 -nodes -sha256 -newkey rsa:4096 -subj "$SUBJECT_CA"  -days 365 \
       -addext $SAN \
       -keyout "${OUT_DIR}/ca.key" -out "${OUT_DIR}/ca.crt"
 }
