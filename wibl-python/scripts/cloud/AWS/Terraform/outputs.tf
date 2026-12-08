@@ -40,6 +40,11 @@ output "upload_server_ssh_connection_command" {
   value       = "ssh -o 'IdentitiesOnly yes' -i ${module.upload-server.ec2_ssh_private_key_path} ec2-user@${module.public-ip.public_dns}"
 }
 
+output "upload_server_identity_key" {
+  description = "Path to UploadServer EC2 identity key"
+  value       = module.upload-server.ec2_ssh_private_key_path
+}
+
 output "upload_server_public_ip" {
   description = "Public IP address of the EC2 instance"
   value       = module.public-ip.public_ip

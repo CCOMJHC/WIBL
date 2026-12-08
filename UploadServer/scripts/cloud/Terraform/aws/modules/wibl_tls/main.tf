@@ -14,7 +14,7 @@ terraform {
 # CA Certificate (Self-signed)
 resource "tls_private_key" "ca" {
   algorithm = "RSA"
-  rsa_bits  = 4096
+  rsa_bits  = 2048
 }
 
 resource "tls_self_signed_cert" "ca" {
@@ -46,7 +46,7 @@ resource "tls_self_signed_cert" "ca" {
 # Server Certificate
 resource "tls_private_key" "server" {
   algorithm = "RSA"
-  rsa_bits  = 4096
+  rsa_bits  = 2048
 }
 
 resource "tls_cert_request" "server" {

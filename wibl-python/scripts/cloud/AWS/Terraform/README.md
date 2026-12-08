@@ -364,9 +364,15 @@ If you get this error, try re-running `update.sh`/`build.sh` again.
 > deployment" under the "Update service" button in the ECS service console entry (either `wibl-manager-ecs-svc` or
 > `wibl-frontend-ecs-svc`).
 
+#### Updating UploadServer
+To update an UploadServer binary in place, simply run the 
+[update-upload-server.sh](update-upload-server.sh) script.
 
 ### How To Tear Down The System
-#### WARNING: This script destroys ALL resources, meaning all data put into the system will be unrecoverable.
+
+> WARNING: This script destroys ALL resources, meaning all data put into 
+> the system will be unrecoverable.
+
 To destroy the resources in the cloud, including all AWS and docker resources, run the `destroy.sh` script. 
 The following resources tend to take longer to destroy than their counter-parts. 
 - module.configure-manager-ecs.aws_internet_gateway.ig_public
