@@ -28,7 +28,11 @@ from pathlib import Path
 from wibl.core import config
 
 DEFAULT_CONFIG_RESOURCE_NAME = 'processing/cloud/aws/configure.json'
+DEFAULT_OP_SPEC_RESOURCE_NAME = 'processing/cloud/aws/selection.json'
 
 
 def get_config_file() -> Path:
     return config.get_config_file(DEFAULT_CONFIG_RESOURCE_NAME)
+
+def get_op_spec_file() -> Path:
+    return config.get_op_spec_file(DEFAULT_CONFIG_RESOURCE_NAME)

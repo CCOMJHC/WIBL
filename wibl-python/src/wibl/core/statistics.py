@@ -30,6 +30,9 @@
 
 from dataclasses import dataclass
 from enum import Enum
+from copy import deepcopy
+
+from wibl.core.source_selector import SourceDescriptor, SelectedSources
 
 
 ## Exception indicating that the caller asked for a packet type that is not being tracked
@@ -145,7 +148,8 @@ class PktStats:
     # \param fault_limit    Number of faults to report before suppressing output
     def __init__(self, fault_limit: int) -> None:
         self.fault_limit = fault_limit
-        self.packets = {}
+        self.packets: dict[str, StatCounters] = {}
+        self.descriptors: dict[str, list[SourceDescriptor]] = {}
     
     ## Ensure that the packet specified is in the dictionary of objects being tracked
     #
@@ -158,6 +162,7 @@ class PktStats:
     def EnsureName(self, name: str) -> None:
         if name not in self.packets:
             self.packets[name] = StatCounters()
+            self.descriptors[name] = []
 
     ## Increment the count for how many times the named packet has been seen
     #
@@ -166,9 +171,13 @@ class PktStats:
     # if has not been done before.
     #
     # \param name   Name of the object to track
-    def Observed(self, name: str) -> None:
-        self.EnsureName(name)
-        self.packets[name].Observed()
+    def Observed(self, descriptor: SourceDescriptor) -> None:
+        if descriptor.message is None:
+            return
+        
+        self.EnsureName(descriptor.message)
+        self.packets[descriptor.message].Observed()
+        self.descriptors[descriptor.message].append(descriptor)
 
     ## Increment the count for how many times a particular fault has been seen on the packet
     #
@@ -207,6 +216,18 @@ class PktStats:
     def Seen(self, name: str) -> bool:
         return name in self.packets
 
+    ## Retrieve the list of source descriptors for the named packet
+    #
+    # This returns the list of SourceDescriptor objects that have been recorded for the
+    # specified packet name.
+    #
+    # \param name   Name of the object to retrieve descriptors for
+    # \return List of SourceDescriptor objects associated with the packet
+    def Descriptors(self, name: str) -> list[SourceDescriptor]:
+        if name not in self.descriptors:
+            raise NoSuchPacket(name)
+        return self.descriptors[name]
+
     ## Determine the total count of all packets that have been observed
     #
     # This computes the sum of all packets that have been Observed() in the dictionary.
@@ -237,3 +258,74 @@ class PktStats:
         for p in self.packets:
             rtn += f'\t{p:>17}: {self.packets[p]}\n'
         return rtn
+
+    def SelectSources(self, selection_config: dict[str, list[SourceDescriptor]]) -> SelectedSources:
+        """Determine which sources should be used for time, position, and depth.
+        
+        This function analyzes a packet inventory against a selection configuration
+        to determine which of the configured sources are actually available in the data,
+        and returns the highest-priority available source for each data type.
+        
+        The packet inventory should contain detailed attributes for each packet type,
+        allowing proper matching against source configurations including talker_id,
+        channel, and message types.
+        
+        Args:
+            selection_config: A 'select' dictionary with 'time', 'position', and 'depth' keys,
+                            each containing a list of source configurations in priority order
+            
+        Returns:
+            SelectedSources object with the selected sources for each data type
+        """
+        result = SelectedSources()
+
+        for data_type in ['time', 'position', 'depth']:
+            if data_type not in selection_config:
+                continue
+
+            sources = selection_config[data_type]
+            if not isinstance(sources, list):
+                continue
+
+            # Try each source in priority order
+            for source_config in sources:
+                if not isinstance(source_config, SourceDescriptor):
+                    continue
+
+                if not source_config.message:
+                    continue
+
+                pkt_list = self.Descriptors(source_config.message)
+                if not pkt_list or not isinstance(pkt_list, list):
+                    continue
+
+                # Check if any packet in the inventory matches this source
+                found_match = False
+                # Check each observed instance of this packet type
+                for pkt in pkt_list:
+                    if not isinstance(pkt, SourceDescriptor):
+                        continue
+                    
+                    if source_config.matches(pkt):
+                        # Found a match! Create the descriptor and assign it
+                        descriptor = deepcopy(source_config)
+                        descriptor.available = True
+                        if data_type == 'time':
+                            result.time = descriptor
+                        elif data_type == 'position':
+                            result.position = descriptor
+                        elif data_type == 'depth':
+                            result.depth = descriptor
+                        found_match = True
+                        break
+
+                    if found_match:
+                        break
+
+                # If we found a match for this data type, move to the next data type
+                if (data_type == 'time' and result.time) or \
+                (data_type == 'position' and result.position) or \
+                (data_type == 'depth' and result.depth):
+                    break
+
+        return result

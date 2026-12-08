@@ -39,6 +39,7 @@ from wibl import get_default_file
 
 RSRC_KEY = 'wibl'
 DEFAULT_CONFIG_FILE_ENV_KEY = 'WIBL_CONFIG_FILE'
+DEFAULT_OP_SPEC_FILE_ENV_KEY = 'WIBL_OP_SPEC_FILE'
 
 ## Read a JSON-format configuration file for the algorithm
 #
@@ -82,7 +83,7 @@ def get_config_path(default_config_file: str, env_key: str = DEFAULT_CONFIG_FILE
     return Path(config_file_name)
 
 
-def get_config_file(resource_name, env_key: str = DEFAULT_CONFIG_FILE_ENV_KEY) -> Path:
+def get_config_file(resource_name: str, env_key: str = DEFAULT_CONFIG_FILE_ENV_KEY) -> Path:
     """
     Convenience function combining get_config_resource_filename() and get_config_path().
     :param resource_name:
@@ -134,5 +135,16 @@ def read_config(config_file: Union[Path, str]) -> Dict[str, Any]:
 
         return config
 
+    except Exception as e:
+        raise BadConfiguration(e)
+
+def get_op_spec_file(resource_name: str, op_spec_key: str = DEFAULT_OP_SPEC_FILE_ENV_KEY) -> Path:
+    return get_config_path(get_config_resource_filename(resource_name), op_spec_key)
+
+def read_op_spec(op_spec_file: Union[Path, str]) -> dict[str, Any]:
+    try:
+        with open(op_spec_file) as f:
+            op_spec = json.load(f)
+        return op_spec
     except Exception as e:
         raise BadConfiguration(e)

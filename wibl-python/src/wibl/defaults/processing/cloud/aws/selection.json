@@ -1,0 +1,73 @@
+{
+    "processing": [
+        {
+            "name": "default",
+            "select": {
+                "time": [
+                    {
+                        "port": "gnss",
+                        "message": "GNSS1PPS"
+                    },
+                    {
+                        "port": "nmea2000",
+                        "source": 22,
+                        "message": "SystemTime"
+                    },
+                    {
+                        "port": "nmea2000",
+                        "source": 22,
+                        "message": "GNSS"
+                    },
+                    {
+                        "port": "nmea0183",
+                        "source": 0,
+                        "message": "ZDA"
+                    },
+                    {
+                        "port": "nmea0183",
+                        "source": 0,
+                        "message": "RMC"
+                    }
+                ],
+                "position": [
+                    {
+                        "port": "gnss",
+                        "message": "GNSSBinary"
+                    },
+                    {
+                        "port": "nmea2000",
+                        "source": 255,
+                        "message": "GNSS"
+                    },
+                    {
+                        "port": "nmea2000",
+                        "source": 22,
+                        "message": "GNSS"
+                    },
+                    {
+                        "port": "nmea0183",
+                        "source": 0,
+                        "message": "GGA"
+                    }
+                ],
+                "depth": [
+                    {
+                        "port": "nmea2000",
+                        "source": 22,
+                        "message": "Depth"
+                    },
+                    {
+                        "port": "nmea0183",
+                        "source": 1,
+                        "message": "DBT"
+                    },
+                    {
+                        "port": "nmea0183",
+                        "source": 1,
+                        "message": "DPT"
+                    }
+                ]
+            }
+        }
+    ]
+}

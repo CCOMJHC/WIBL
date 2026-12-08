@@ -31,7 +31,7 @@ import struct
 from abc import ABC, abstractmethod
 import io
 from enum import Enum
-from typing import Type, Protocol, BinaryIO
+from typing import Type, Protocol, Any
 
 
 ## Exception used to report bad keyword parameters when setting up a packet from scratch in code
@@ -132,10 +132,14 @@ def angle_to_degs(rads):
 # Different versions of the WIBL raw data file can have different base properties (e.g.,
 # whether they attempt to store an estimate of time rather than just elapsed time), which
 # makes maintaining the capability of reading various versions of the files difficult.  This
-# protocol defines what's required of the base data packet reader object, so that it can
+# protocol defines what's required of the base data packet reader object, so that
 # there's a common model for all versions of the file that can be handed out to higher level
 # code, with specialised implementations for the different versions of raw file
 class DataPacket(Protocol):
+    @abstractmethod
+    def get(self, key: str) -> Any|None:
+        ...
+
     @abstractmethod
     def payload(self) -> bytes:
         ...
@@ -167,7 +171,8 @@ class DataPacket(Protocol):
 ## Base class for all data packets that can be read from the binary file
 #
 # This provides a common base class for all of the data packets, and stores the information on the date and time at
-# which the packet was received.
+# which the packet was received.  This version is for files v1.4 and earlier, where there was a real-time estimate
+# of UTC time in the packets, which is stored in the base.
 class LegacyBaseDataPacket(ABC):
     ## Initialise the base packet with date and timestamp for the packet reception time
     #
@@ -189,6 +194,14 @@ class LegacyBaseDataPacket(ABC):
 
     def setelapsedcount(self, count: int) -> None:
         self.elapsed = count
+
+    ## Method for getting a value from the packet by key
+    #
+    # \param self   Pointer to the object
+    # \param key    Key for the value to retrieve
+    # \return Value associated with the key
+    def get(self, key: str) -> Any|None:
+        return getattr(self, key, None)
 
     ## Abstract method for constructing the payload of the packet for serialisation
     #

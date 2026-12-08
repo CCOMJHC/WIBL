@@ -36,12 +36,14 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
 # OR OTHER DEALINGS IN THE SOFTWARE.
 
-from typing import Dict, Any
+from typing import Any
 import datetime as dt
 import pynmea2 as nmea
 
-from wibl.core.fileloader import TimeSource, load_file
-from wibl.core.fileloader import NoTimeSource as flNoTimeSource
+from wibl import __version__ as proc_version
+from wibl.core.fileloader import load_file
+from wibl.core.logger_file.base import DataPacket
+from wibl.core.source_selector import SourceDescriptor, extract_packet_descriptor
 from wibl.core.algorithm import AlgorithmPhase, UnknownAlgorithm
 from wibl.core.algorithm.runner import run_algorithms
 from wibl.core import Lineage
@@ -51,6 +53,10 @@ from wibl.core.statistics import PktStats, PktFaults
 
 ## Exception to indicate that there is no data to interpolate from the WIBL file
 class NoData(Exception):
+    pass
+
+## Exception to indicate that the file does not contain viable time, depth, and position sources
+class NotViable(Exception):
     pass
 
 ## Exception to indicate that the WIBL file is newer than the latest version understood by the code
@@ -95,6 +101,70 @@ protocol_version_minor = 5
 ## Maximum protocol version understood by the code
 maximum_version = protocol_version(protocol_version_major, protocol_version_minor)
 
+## Parse an NMEA0183 message from a data packet
+#
+# This function attempts to parse an NMEA0183 message from the given data packet. If parsing fails, it
+# records the appropriate fault in the statistics object and returns an empty sentence.
+#
+# \param pkt      Data packet containing the NMEA0183 message
+# \param stats    Packet statistics object for tracking faults
+# \param verbose  Enable verbose output for debugging
+# \return Parsed NMEA sentence object, or an empty sentence on failure
+#
+def parse_nmea0183_message(pkt: DataPacket, stats: PktStats, verbose: bool = False) -> nmea.NMEASentence:
+    data_bytes: bytes | None = getattr(pkt, 'data')
+    if not data_bytes:
+        stats.Fault(pkt.name(), PktFaults.ParseFault)
+        return nmea.NMEASentence()
+
+    try:
+        data = data_bytes.decode('UTF-8')
+    except UnicodeDecodeError as e:
+        if verbose and stats.FaultCount(pkt.name()) < stats.fault_limit:
+            print(f'Error: NMEA0183 Decode error: {e}')
+        stats.Fault(pkt.name(), PktFaults.DecodeFault)
+        return nmea.NMEASentence()
+    
+    if len(data) > 11:
+        try:
+            return nmea.parse(data)
+        except nmea.ChecksumError as e:
+            if verbose and stats.FaultCount(pkt.name()) < stats.fault_limit:
+                print(f'Checksum error: {e}')
+            stats.Fault(pkt.name(), PktFaults.ChecksumFault)
+        except nmea.ParseError as e:
+            if verbose and stats.FaultCount(pkt.name()) < stats.fault_limit:
+                print(f'Parse error: {e}')
+            stats.Fault(pkt.name(), PktFaults.ParseFault)
+        except AttributeError as e:
+            if verbose and stats.FaultCount(pkt.name()) < stats.fault_limit:
+                print(f'Attribute error: {e}')
+            stats.Fault(pkt.name(), PktFaults.AttributeFault)
+        except TypeError as e:
+            if verbose and stats.FaultCount(pkt.name()) < stats.fault_limit:
+                print(f'Type error: {e}')
+            stats.Fault(pkt.name(), PktFaults.TypeFault)
+    else:
+        # Packets have to be at least 11 characters to contain all of the mandatory elements.
+        # Usually a short packet is broken in some fashion, and should be ignored.
+        if verbose and stats.FaultCount(pkt.name()) < stats.fault_limit:
+            print(f'Error: short message: {data}; ignoring.')
+        stats.Fault(pkt.name(), PktFaults.ShortMessage)
+    return nmea.NMEASentence()
+
+class ElapsedTime:
+    def __init__(self, input_limit: int) -> None:
+        self.input_limit: int = input_limit
+        self.last_elapsed: int = 0
+        self.offset: int = 0
+
+    def fixup(self, elapsed: int) -> int:
+        if elapsed < self.last_elapsed:
+            # Handle wrap-around
+            self.offset += self.input_limit
+        self.last_elapsed = elapsed
+        return elapsed + self.offset
+
 ## Construct a dictionary of interpolated observation data from a given WIBL file
 #
 # This carries out the basic read-convert-preprocess operations for a WIBL binary file, loading in all
@@ -112,13 +182,14 @@ maximum_version = protocol_version(protocol_version_major, protocol_version_mino
 # \param kwargs                 Keyword dictionary for 'verbose' (bool), 'fault_limit' (int),
 #                               'process_algorithms' (bool), 'strict_mode' (bool), and 'bad_talkers' (list[int])
 # \return Dictionary mapping identification names for the various datasets to the interpolated data arrays
-def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: int, **kwargs) -> Dict[str, Any]:
+def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: int, **kwargs) -> dict[str, Any]:
     # Defaults for the control knobs that can be adjusted using the kwargs
     verbose: bool = False           # Report in detail what's going on
     fault_limit: int = 10           # Stop reporting details of errors after this, to avoid spamming the terminal
     process_algorithms: bool = True # Run processing algorithms throughout the read
     strict_mode: bool = False       # Stop if anything goes wrong (i.e., strict checking)
     bad_talkers: list[int] = []     # List of NMEA2000 talkers to ignore (by talker ID number)
+    backup_op_spec: dict[str, Any] | None = None  # Optional backup operational specifications
 
     if 'verbose' in kwargs:
         verbose = kwargs['verbose']
@@ -130,17 +201,16 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
         strict_mode = kwargs['strict_mode']
     if 'bad_talkers' in kwargs:
         bad_talkers = kwargs['bad_talkers']
+    if 'backup_op_spec' in kwargs:
+        backup_op_spec = kwargs['backup_op_spec']
     
     # Pull all of the packets out of the file, and fix up any preliminary problems
     try:
-        stats, time_source, packets, algorithms = load_file(filename, lineage, verbose, fault_limit,
-                                                            process_algorithms=process_algorithms,
-                                                            strict_mode=strict_mode,
-                                                            bad_talkers=bad_talkers)
-    except flNoTimeSource as e:
-        if verbose:
-            print(f'Failed to determine a valid time source from file: {e}')
-        raise NoTimeSource()
+        stats, selected_sources, packets, algorithms = load_file(filename, lineage, verbose, fault_limit,
+                                                                 process_algorithms=process_algorithms,
+                                                                 strict_mode=strict_mode,
+                                                                 bad_talkers=bad_talkers,
+                                                                 backup_op_spec=backup_op_spec)
     except UnknownAlgorithm as e:
         if verbose:
             print(f'Unable to load file due to unknown algorithm encountered: {str(e)}')
@@ -148,6 +218,9 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
     
     if verbose:
         print(stats)
+
+    if not selected_sources.complete():
+        raise NotViable(f"File does not contain viable time, depth, and position sources ({selected_sources}).")
 
     time_table = InterpTable(['ref',])              # Mapping of elapsed time to real-world time
     position_table = InterpTable(['lon', 'lat'])    # Mapping of elapsed time to position information
@@ -163,10 +236,22 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
 
     seconds_per_day = 24.0 * 60.0 * 60.0
 
-    # Estimate of the offset in microseconds to add to elapsed times recorded (if we lap the counter)
-    elapsed_offset = 0
-    # Marker for the last observed elapsed time (to check for lapping the counter)
-    last_elapsed = 0
+    # Depending on the logger, it's possible that the elapsed time counter for the data packet could wrap around
+    # at the level given in the \a elapsed_time_quantum.  Depending on how the logger manages multiple input
+    # streams, you can't necessarily guarantee that the elapsed time in the file as a whole is monotone increasing
+    # (for example, a long NMEA0183 message like GGA might start before a short NMEA2000 packet like SystemTime, and
+    # therefore have an earlier elapsed time, but be written into the file later).  Consequently, you need to track
+    # the elapsed time for each stream separately: the data stream being selected for each table has to be monotone
+    # increasing within the file, since it comes from the same source, and causality is a thing.  Note that this
+    # might not be true if you're working with older data files that do not have the talker_id and channel
+    # information set (or which come from a logger where that information isn't available), in which case there isn't
+    # a great automated solution, since the data source selection might not work well.
+    time_elapsed: ElapsedTime = ElapsedTime(elapsed_time_quantum)
+    position_elapsed: ElapsedTime = ElapsedTime(elapsed_time_quantum)
+    depth_elapsed: ElapsedTime = ElapsedTime(elapsed_time_quantum)
+    hdg_elapsed: ElapsedTime = ElapsedTime(elapsed_time_quantum)
+    wattemp_elapsed: ElapsedTime = ElapsedTime(elapsed_time_quantum)
+    wind_elapsed: ElapsedTime = ElapsedTime(elapsed_time_quantum)
 
     stats = PktStats(fault_limit) # Reset statistics so that we don't double count on the second pass
     pkt_count: int = 0
@@ -174,122 +259,138 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
         # There are some informational packets in the file that we can handle even if they
         # don't have assigned elapsed times; we deal with these first so that we can then
         # safely ignore any packets that are not time-enabled.
-        pkt_name = pkt.name()
-        if pkt_name != "SerialString":
-            stats.Observed(pkt_name)
-        match pkt_name:
+        pkt_desc: SourceDescriptor = extract_packet_descriptor(pkt)
+        if pkt_desc.message is None:
+            continue
+        stats.Observed(pkt_desc)
+        match pkt_desc.message:
             case 'SerialiserVersion':
-                if protocol_version(pkt.major, pkt.minor) > maximum_version:
-                    raise NewerDataFile()
-                logger_version = f'{pkt.major}.{pkt.minor}/{pkt.nmea2000_version}/{pkt.nmea0183_version}'
+                major: int|None = pkt.get('major')
+                minor: int|None = pkt.get('minor')
+                assert(major is not None and minor is not None)
+                if protocol_version(major, minor) > maximum_version:
+                    raise NewerDataFile(protocol_version(major, minor))
+                versions: list[str] = []
+                versions.append(f'SER={major}.{minor}')
+                versions.append(f'N2K={pkt.get("nmea2000_version")}')
+                versions.append(f'N1K={pkt.get("nmea0183_version")}')
+                versions.append(f'IMU={pkt.get("imu_version")}')
+                gnss_version: str|None = pkt.get('gnss_version')
+                if gnss_version:
+                    versions.append(f'GNSS={gnss_version}')
+                logger_version = '/'.join(versions)
             case 'Metadata':
-                logger_name = pkt.logger_name
-                platform_name = pkt.ship_name
+                logger_name = pkt.get('logger_name')
+                platform_name = pkt.get('ship_name')
             case 'JSONMetadata':
-                metadata = pkt.metadata_element.decode('UTF-8')
+                metadata = pkt.get('metadata_element')
+                if metadata:
+                    metadata = metadata.decode('UTF-8')
         
         # After this point, any packet that we're interested in has to have an elapsed time assigned
         if pkt.elapsedcount() < 0:
             pkt_count += 1
             continue
 
-        # We need to check that the elapsed µs counter hasn't wrapped around since
-        # the last packet.  If so, we need to increment the elapsed time base stamp.
-        # This method is very simple, and will fail mightily if the elapsed times in
-        # the log file are not sequential and monotonic (modulo the elapsed_time_quantum).
-        if pkt.elapsedcount() < last_elapsed:
-            print(f'DEBUG: applying time quantum on wraparound, packet {pkt_count} ({pkt_name}) with elapsed = {pkt.elapsedcount()} against last elapsed {last_elapsed}.')
-            elapsed_offset = elapsed_offset + elapsed_time_quantum
-        last_elapsed = pkt.elapsedcount()
-        pkt_elapsed: int = last_elapsed + elapsed_offset
-
-        match pkt_name:
-            case '1PPS':
-                if time_source == TimeSource.Time_1PPS:
-                    time_table.add_point(pkt_elapsed, 'ref', pkt.utc_second + pkt.utc_microsecond / 1_000_000.0)
-            case 'SystemTime':
-                if time_source == TimeSource.Time_SysTime:
-                    time_table.add_point(pkt_elapsed, 'ref', pkt.date * seconds_per_day + pkt.timestamp)
-            case 'Depth':
-                depth_table.add_point(pkt_elapsed, 'z', pkt.depth)
-            case 'GNSS':
-                if time_source == TimeSource.Time_GNSS:
-                    time_table.add_point(pkt_elapsed, 'ref', pkt.msg_date * seconds_per_day + pkt.msg_timestamp)
-                position_table.add_points(pkt_elapsed, ('lat', 'lon'), (pkt.latitude, pkt.longitude))
-            case 'SerialString':
-                try:
-                    pkt_name = pkt.data[3:6].decode('UTF-8')
-                    stats.Observed(pkt_name)
-                    data = pkt.data.decode('UTF-8')
-                    if stats.FaultCount(pkt_name) == stats.fault_limit:
-                        print(f'Warning: too many errors on packet {pkt_name}; supressing further reporting.')
-                    if len(data) > 11:
-                        try:
-                            msg = nmea.parse(data)
-                            if isinstance(msg, nmea.ZDA) and time_source == TimeSource.Time_ZDA:
-                                if msg.datestamp is not None and msg.timestamp is not None:
-                                    reftime = dt.datetime.combine(msg.datestamp, msg.timestamp)
-                                    time_table.add_point(pkt_elapsed, 'ref', reftime.timestamp())
-                            if isinstance(msg, nmea.RMC) and time_source == TimeSource.Time_RMC:
-                                if msg.datestamp is not None and msg.timestamp is not None:
-                                    reftime = dt.datetime.combine(msg.datestamp, msg.timestamp)
-                                    time_table.add_point(pkt_elapsed, 'ref', reftime.timestamp())
-                            if isinstance(msg, nmea.GGA) or isinstance(msg, nmea.GLL):
-                                if msg.latitude is not None and msg.longitude is not None:
-                                    position_table.add_points(pkt_elapsed, ('lat', 'lon'),
-                                                              (msg.latitude, msg.longitude))
-                            if isinstance(msg, nmea.DBT):
-                                if msg.depth_meters is not None:
-                                    depth = float(msg.depth_meters)
-                                    depth_table.add_point(pkt_elapsed, 'z', depth)
-                            if isinstance(msg, nmea.DPT):
-                                if msg.depth is not None:
-                                    depth = float(msg.depth)
-                                    depth_table.add_point(pkt_elapsed, 'z', depth)
-                            if isinstance(msg, nmea.HDT):
-                                if msg.heading is not None:
-                                    heading = float(msg.heading)
-                                    hdg_table.add_point(pkt_elapsed, 'h', heading)
-                            if isinstance(msg, nmea.MWD):
-                                if msg.direction_true is not None and msg.wind_speed_meters is not None:
-                                    direction = float(msg.direction_true)
-                                    speed = float(msg.wind_speed_meters)
-                                    wind_table.add_points(pkt_elapsed, ('dir', 'spd'), (direction, speed))
-                            if isinstance(msg, nmea.MTW):
-                                if msg.temperature is not None:
-                                    temp = float(msg.temperature)
-                                    wattemp_table.add_point(pkt_elapsed, 'temp', temp)
-                        except nmea.ChecksumError as e:
-                            if verbose and stats.FaultCount(pkt_name) < stats.fault_limit:
-                                print(f'Checksum error: {e}')
-                            stats.Fault(pkt_name, PktFaults.ChecksumFault)
-                            continue
-                        except nmea.ParseError as e:
-                            if verbose and stats.FaultCount(pkt_name) < stats.fault_limit:
-                                print(f'Parse error: {e}')
-                            stats.Fault(pkt_name, PktFaults.ParseFault)
-                            continue
-                        except AttributeError as e:
-                            if verbose and stats.FaultCount(pkt_name) < stats.fault_limit:
-                                print(f'Attribute error: {e}')
-                            stats.Fault(pkt_name, PktFaults.AttributeFault)
-                            continue
-                        except TypeError as e:
-                            if verbose and stats.FaultCount(pkt_name) < stats.fault_limit:
-                                print(f'Type error: {e}')
-                            stats.Fault(pkt_name, PktFaults.TypeFault)
-                            continue
-                    else:
-                        # Packets have to be at least 11 characters to contain all of the mandatory elements.
-                        # Usually a short packet is broken in some fashion, and should be ignored.
-                        if verbose and stats.FaultCount(pkt_name) < stats.fault_limit:
-                            print(f'Error: short message: {data}; ignoring.')
-                        stats.Fault(pkt_name, PktFaults.ShortMessage)
-                except UnicodeDecodeError as e:
-                    if verbose and stats.FaultCount(pkt_name) < stats.fault_limit:
-                        print(f'Decode error: {e}')
-                    stats.Fault(pkt_name, PktFaults.DecodeFault)
-                    continue
+        assert(selected_sources.time and selected_sources.position and selected_sources.depth)
+        matched: bool = False
+        if selected_sources.time.matches(pkt_desc):
+            pkt_elapsed: int = time_elapsed.fixup(pkt.elapsedcount())
+            matched = True
+            match pkt_desc.message:
+                case 'GNSS1PPS':
+                    utc_second: int|None = pkt.get('utc_second')
+                    utc_microsecond: int|None = pkt.get('utc_microsecond')
+                    assert(utc_second is not None and utc_microsecond is not None)
+                    time_table.add_point(pkt_elapsed, 'ref', utc_second + utc_microsecond / 1_000_000.0)
+                case 'SystemTime':
+                    date: int|None = pkt.get('date')
+                    timestamp: float|None = pkt.get('timestamp')
+                    assert(date is not None and timestamp is not None)
+                    time_table.add_point(pkt_elapsed, 'ref', date * seconds_per_day + timestamp)
+                case 'GNSS':
+                    msg_date: int|None = pkt.get('msg_date')
+                    msg_timestamp: float|None = pkt.get('msg_timestamp')
+                    assert(msg_date is not None and msg_timestamp is not None)
+                    time_table.add_point(pkt_elapsed, 'ref', msg_date * seconds_per_day + msg_timestamp)
+                case 'ZDA':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.datestamp is not None and msg.timestamp is not None:
+                        assert(isinstance(msg.datestamp, dt.date))
+                        assert(isinstance(msg.timestamp, dt.time))
+                        reftime = dt.datetime.combine(msg.datestamp, msg.timestamp)
+                        time_table.add_point(pkt_elapsed, 'ref', reftime.timestamp())
+                case 'RMC':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.datestamp is not None and msg.timestamp is not None:
+                        assert(isinstance(msg.datestamp, dt.date))
+                        assert(isinstance(msg.timestamp, dt.time))
+                        reftime = dt.datetime.combine(msg.datestamp, msg.timestamp)
+                        time_table.add_point(pkt_elapsed, 'ref', reftime.timestamp())
+                case _:
+                    raise NotImplementedError(f"Message type {pkt_desc.message} is not a valid source for reference time")
+        if selected_sources.position.matches(pkt_desc):
+            pkt_elapsed: int = position_elapsed.fixup(pkt.elapsedcount())
+            matched = True
+            match pkt_desc.message:
+                case 'GNSSBinary':
+                    raise NotImplementedError("GNSSBinary message handling not implemented")
+                case 'GNSS':
+                    latitude: float|None = pkt.get('latitude')
+                    longitude: float|None = pkt.get('longitude')
+                    assert(latitude is not None and longitude is not None)
+                    position_table.add_points(pkt_elapsed, ['lat', 'lon'], [latitude, longitude])
+                case 'GGA':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.latitude is not None and msg.longitude is not None:
+                        assert(isinstance(msg.latitude, float) and isinstance(msg.longitude, float))
+                        position_table.add_points(pkt_elapsed, ['lat', 'lon'], [msg.latitude, msg.longitude])
+                case 'GLL':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.latitude is not None and msg.longitude is not None:
+                        assert(isinstance(msg.latitude, float) and isinstance(msg.longitude, float))
+                        position_table.add_points(pkt_elapsed, ['lat', 'lon'], [msg.latitude, msg.longitude])
+                case _:
+                    raise NotImplementedError(f"Message type {pkt_desc.message} is not a valid source for position")
+        if selected_sources.depth.matches(pkt_desc):
+            pkt_elapsed: int = depth_elapsed.fixup(pkt.elapsedcount())
+            matched = True
+            match pkt_desc.message:
+                case 'Depth':
+                    depth: float|None = pkt.get('depth')
+                    assert(depth is not None)
+                    depth_table.add_point(pkt_elapsed, 'z', depth)
+                case 'DBT':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.depth_meters is not None:
+                        depth = float(msg.depth_meters)
+                        depth_table.add_point(pkt_elapsed, 'z', depth)
+                case 'DPT':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.depth is not None:
+                        depth = float(msg.depth)
+                        depth_table.add_point(pkt_elapsed, 'z', depth)
+                case _:
+                    raise NotImplementedError(f"Message type {pkt_desc.message} is not a valid source for depth")
+        if not matched:
+            # Not matched for time, position, or depth: check for other uses
+            match pkt_desc.message:
+                case 'HDT':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.heading is not None:
+                        pkt_elapsed: int = hdg_elapsed.fixup(pkt.elapsedcount())
+                        hdg_table.add_point(pkt_elapsed, 'heading', float(msg.heading))
+                case 'MWD':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.direction_true is not None and msg.wind_speed_metres is not None:
+                        pkt_elapsed: int = wind_elapsed.fixup(pkt.elapsedcount())
+                        wind_table.add_points(pkt_elapsed, ['direction', 'speed'],
+                                             [float(msg.direction_true), float(msg.wind_speed_metres)])
+                case 'MTW':
+                    msg = parse_nmea0183_message(pkt, stats, verbose)
+                    if msg.temperature is not None:
+                        pkt_elapsed: int = wattemp_elapsed.fixup(pkt.elapsedcount())
+                        wattemp_table.add_point(pkt_elapsed, 'temp', float(msg.temperature))
         pkt_count += 1
 
     if verbose:
@@ -359,4 +460,9 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
                                      lineage,
                                      verbose)
 
+    lineage.add_algorithm_element('TimeStampInterpolation',
+                                  method='WIBL Processing Chain',
+                                  algorithm=f'Linear Elapsed Time Interpolation',
+                                  version=proc_version)
+    assert(isinstance(source_data, dict))
     return source_data

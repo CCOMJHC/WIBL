@@ -72,7 +72,7 @@ class Lineage:
             if 'parameters' in e:
                 # Convert parameters from a string of comma-separated key-value pairs to a dict
                 # for export to JSON
-                if e['parameters'] != '':
+                if not isinstance(e['parameters'], dict) and e['parameters'] != '':
                     e['parameters'] = dict([kvp.split('=') for kvp in e['parameters'].split(',')])
         return lin_exp
 

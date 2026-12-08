@@ -1,4 +1,5 @@
 include src/wibl/defaults/processing/cloud/aws/configure.json
+include src/wibl/defaults/processing/cloud/aws/selection.json
 include src/wibl/defaults/submission/cloud/aws/configure.json
 include src/wibl/defaults/validation/cloud/aws/configure.json
 include src/wibl/defaults/upload/cloud/aws/configure.json

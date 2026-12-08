@@ -32,10 +32,13 @@ import sys
 import os
 
 from pathlib import Path
+import json
 
 import click
 
 import wibl.core.config as conf
+from wibl.core.timestamping import NewerDataFile, NoData, NotViable
+from wibl.core.algorithm import UnknownAlgorithm
 from wibl.processing.cloud.aws.lambda_function import process_item
 from wibl.core.datasource import LocalSource, LocalController
 from wibl.core.notification import LocalNotifier
@@ -46,7 +49,10 @@ from wibl.core.notification import LocalNotifier
 @click.option('-c', '--config',
               type=click.Path(exists=True), required=True,
               help='Specify configuration file for installation')
-def wibl_proc(input: Path, output: Path, config: Path):
+@click.option('-s', '--spec',
+              type=click.Path(exists=True), required=True,
+              help='Specify the output data specification JSON')
+def wibl_proc(input: Path, output: Path, config: Path, spec: Path):
     """Process a WIBL file INPUT into GeoJSON file OUTPUT locally."""
     infilename = str(input)
     outfilename = str(output)
@@ -60,6 +66,10 @@ def wibl_proc(input: Path, output: Path, config: Path):
 
     except conf.BadConfiguration:
         sys.exit('Error: bad configuration file.')
+
+    with open(spec, 'r') as f:
+        spec_data = f.read()
+        op_spec = json.loads(spec_data)
     
     # The cloud-based code uses environment variables to provide some of the configuration,
     # so we need to add this to the local environment to compensate.
@@ -72,5 +82,20 @@ def wibl_proc(input: Path, output: Path, config: Path):
     controller = LocalController(cfg)
     notifier = LocalNotifier(cfg['notification']['converted'])
 
-    if not process_item(data_item, controller, notifier, cfg):
+    rc: bool = False
+    try:
+        rc = process_item(data_item, controller, notifier, cfg, op_spec)
+    except NoData:
+        sys.exit('Error: no valid depth data after selection to interpolate against.')
+    except NotImplementedError as e:
+        sys.exit(f'Error: processing not implemented for message: {e}')
+    except NewerDataFile as e:
+        sys.exit(f'Error: data file version is newer than code allows: {e}')
+    except NotViable as e:
+        sys.exit(f'Error: no viable configuration for output construction: {e}')
+    except UnknownAlgorithm as e:
+        sys.exit(f'Error: encountered unknown algorithm request: {e}')
+    except Exception as e:
+        sys.exit(f'Error: failed to process data due to exception: {e}')
+    if not rc:
         sys.exit('Error: failed to process data (try with verbose option for more information).')

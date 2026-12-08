@@ -45,7 +45,7 @@ from wibl.core.algorithm import UnknownAlgorithm
 from wibl.core import getenv, Lineage
 import wibl.core.timestamping as ts
 import wibl.core.geojson_convert as gj
-from wibl.processing.cloud.aws import get_config_file
+from wibl.processing.cloud.aws import get_config_file, get_op_spec_file
 from wibl_manager import ManagerInterface, MetadataType, WIBLMetadata, WIBLStatus
 
 s3 = boto3.resource('s3')
@@ -61,7 +61,8 @@ def read_local_event(event_file: str) -> Dict:
     return event
 
 
-def process_item(item: ds.DataItem, controller: ds.CloudController, notifier: nt.Notifier, config: Dict[str,Any]) -> bool:
+def process_item(item: ds.DataItem, controller: ds.CloudController, notifier: nt.Notifier, config: dict[str,Any],
+                 backup_op_spec: dict[str,Any]) -> bool:
     """Implement the business logic to translate the file from WIBL binary into a GeoJSON file.  The
        file with metadata in 'item' is pulled from object store using 'controller.obtain()', run through
        the translation and time-stamping from the Timestamping module, and then converted to GeoJSON
@@ -98,7 +99,8 @@ def process_item(item: ds.DataItem, controller: ds.CloudController, notifier: nt
                                             verbose=verbose,
                                             fault_limit=config['fault_limit'],
                                             strict_mode=strict_mode,
-                                            bad_talkers=bad_talkers)
+                                            bad_talkers=bad_talkers,
+                                            backup_op_spec=backup_op_spec)
         meta.logger = source_data['loggername']
         meta.platform = source_data['platform']
         meta.observations = len(source_data['depth']['z'])
@@ -198,6 +200,14 @@ def lambda_handler(event, context):
             'statusCode': 400,
             'body': 'Bad configuration'
         }
+
+    try:
+        backup_op_spec = conf.read_op_spec(get_op_spec_file())
+    except conf.BadConfiguration:
+        return {
+            'statusCode': 400,
+            'body': 'Bad output specification'
+        }
     
     # We instantiate the AWS versions of DataSource and CloudController explicitly, since we can't be using anything
     # else given the rest of the infrastructure here, which is AWS specific.
@@ -210,7 +220,7 @@ def lambda_handler(event, context):
     
     p = source.nextSource()
     while p is not None:
-        if not process_item(p, controller, notifier, config):
+        if not process_item(p, controller, notifier, config, backup_op_spec):
             print(f'Abandoning processing of {p.source_key} due to errors.')
         p = source.nextSource()
 

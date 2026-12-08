@@ -28,6 +28,7 @@
 # OR OTHER DEALINGS IN THE SOFTWARE.
 
 from abc import ABC, abstractmethod
+from typing import Any
 import struct
 import io
 import json
@@ -63,6 +64,9 @@ class BaseDataPacket(ABC):
 
     def setelapsedcount(self, count: int) -> None:
         self.elapsed = count
+
+    def get(self, key: str) -> Any|None:
+        return getattr(self, key, None)
 
     @abstractmethod
     def payload(self) -> bytes:

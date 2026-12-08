@@ -27,6 +27,72 @@ To do so on Linux or macOS, run:
 PS /Users/janeuser> ./miniconda/bin/conda init powershell
 ```
 
+## evaluate-source.py: Analyzing data source selections
+The [evaluate-source.py](evaluate-source.py) Python script reads a JSON configuration file describing data sources 
+for timestamped depth measurements in a data collection system. It analyzes the selection priorities for time, 
+position, and depth data sources, displaying the order in which sources would be attempted.
+
+### Basic Usage
+To analyze a configuration file:
+```bash
+python evaluate-source.py /path/to/selection.json
+```
+
+This displays the data source priorities for each data type (time, position, depth) from the configuration file.
+
+### Advanced Usage: Analyzing with Data Files
+To determine which sources from the configuration are actually available in a WIBL data file:
+```bash
+python evaluate-source.py /path/to/selection.json /path/to/data.wbl
+```
+
+This performs two analyses:
+1. Shows the configured source priorities from the JSON file
+2. Inventories the actual packets in the WIBL data file and indicates which configured sources would be used
+
+The script will indicate:
+- Which sources are available in the data file (✓ AVAILABLE)
+- Which sources are not found (✗ NOT AVAILABLE)
+- Which source would be selected (the first available one in priority order)
+
+### Configuration File Format
+The configuration file is a JSON document with a `processing` array containing one or more processing 
+configuration objects. Each object has:
+- `name`: A descriptive name for the configuration
+- `select`: An object containing source priority lists for three data types:
+  - `time`: Sources for time information (highest priority first)
+  - `position`: Sources for position information
+  - `depth`: Sources for depth measurements
+
+Each source entry can contain:
+- `port`: The data port (e.g., "gnss", "nmea2000", "nmea0183")
+- `source`: Optional identifier for the specific sensor/device (e.g., 22 for NMEA2000 source ID)
+- `message`: Optional message type (e.g., "SystemTime", "GNSS", "Depth")
+
+Example configuration:
+```json
+{
+    "processing": [
+        {
+            "name": "default",
+            "select": {
+                "time": [
+                    {"port": "gnss"},
+                    {"port": "nmea2000", "source": 22, "message": "SystemTime"}
+                ],
+                "position": [
+                    {"port": "gnss"},
+                    {"port": "nmea0183", "source": 0, "message": "GGA"}
+                ],
+                "depth": [
+                    {"port": "nmea2000", "source": 22, "message": "Depth"}
+                ]
+            }
+        }
+    ]
+}
+```
+
 ## debugWibl.ps1
 To debug each step of a workflow--from conversion to WIBL format, to adding metadata, to creating and validating
 GeoJSON output--for a single logger file (as opposed to doing batch processing steps, which are detailed below),
