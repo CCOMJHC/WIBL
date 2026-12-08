@@ -70,15 +70,15 @@ $ ./scripts/cloud/Terraform/aws/terraform-bootstrap.bash
 CONTENT_ROOT: /Users/JANE_USER/repos/WIBL/UploadServer
 Using AWS_TF_ROOT: /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws
 Using ARCHITECTURE: arm64
-Using AWS_BUILD: aws-build
-Using BUILD_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build
-Using CERTS_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/certs
+Using AWS_BUILD: awsbuild
+Using BUILD_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild
+Using CERTS_DEST: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs
 Using WIBL_UPLOAD_BINARY: upload-server
-Using WIBL_UPLOAD_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/upload-server
+Using WIBL_UPLOAD_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/upload-server
 Using ADD_LOGGER_BINARY: add-logger
-Using ADD_LOGGER_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/add-logger
+Using ADD_LOGGER_BINARY_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/add-logger
 Using WIBL_UPLOAD_CONFIG_PROTO: /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/config-aws.json.proto
-Using WIBL_UPLOAD_CONFIG_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/aws-build/config.json
+Using WIBL_UPLOAD_CONFIG_PATH: /Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/config.json
 Using AWS_PROFILE: wibl-upload-server
 Using TF_VARS: /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/terraform.tfvars
 Using WIBL_UPLOAD_SERVER_PORT: 443
@@ -158,8 +158,55 @@ by using a website such as [Whats My IP](https://whatsmyip.com).
 > assets to time out and fail.
 
 #### Terraform deployment
-Once you've edited [Terraform variables](scripts/cloud/Terraform/aws/terraform.tfvars) as described above, you can
-deploy the WIBL upload server by using the [create.bash script](scripts/cloud/Terraform/aws/create.bash):
+Once you've edited [Terraform variables](scripts/cloud/Terraform/aws/terraform.tfvars) as described above, you should test to make sure that your configuration 
+is valid using the [plan.bash](scripts/cloud/Terraform/aws/plan.bash) script:
+```shell
+$ ./scripts/cloud/Terraform/aws/plan.bash
+...
+...
+...
+Plan: 35 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + instance_id            = (known after apply)
+  + instance_private_ip    = (known after apply)
+  + upload_server_public_ip     = (known after apply)
+  + upload_server_public_ip_dns = (known after apply)
+  + internet_gateway_id    = (known after apply)
+  + security_group_id      = (known after apply)
+  + upload_server_ssh_connection_command = (known after apply)
+  + ssh_key_name           = "wibl-upload-server-key"
+  + ssh_private_key_path   = "/Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
+  + subnet_cidr            = "10.0.1.0/24"
+  + subnet_id              = (known after apply)
+  + upload_server_ca_crt             = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
+  + upload_bucket_arn      = (known after apply)
+  + upload_topic_arn       = (known after apply)
+  + vpc_cidr               = "10.0.0.0/16"
+  + vpc_id                 = (known after apply)
+╷
+│ Warning: Value for undeclared variable
+│
+│ The root module does not declare a variable named "terraform_state_bucket" but a value was found in file "terraform.tfvars". If you meant to use this value, add a "variable" block to the configuration.
+│
+│ To silence these warnings, use TF_VAR_... environment variables to provide certain "global" settings to all configurations in your organization. To reduce the verbosity of these warnings, use the -compact-warnings option.
+╵
+╷
+│ Warning: Value for undeclared variable
+│
+│ The root module does not declare a variable named "terraform_state_key" but a value was found in file "terraform.tfvars". If you meant to use this value, add a "variable" block to the configuration.
+│
+│ To silence these warnings, use TF_VAR_... environment variables to provide certain "global" settings to all configurations in your organization. To reduce the verbosity of these warnings, use the -compact-warnings option.
+╵
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Note: You didn't use the -out option to save this plan, so Terraform can't guarantee to take exactly these actions if you run "terraform apply" now.
+```
+
+> Note: The warnings about undeclared variables (`terraform_state_bucket` and `terraform_state_key`) can be ignored.
+
+Assuming the `plan.bash` command completes successfully, you can then deploy the WIBL upload server by using the [create.bash](scripts/cloud/Terraform/aws/create.bash) script:
 ```shell
 $ ./scripts/cloud/Terraform/aws/create.bash
 ...
@@ -171,15 +218,15 @@ Outputs:
 
 instance_id = "i-0d996ff6c33dbb700"
 instance_private_ip = "10.0.1.77"
-instance_public_ip = "42.23.32.24"
+upload_server_public_ip = "42.23.32.24"
 internet_gateway_id = "igw-01b0970g42ac855f0"
 security_group_id = "sg-0b93e7d5e82759e1e"
-ssh_connection_command = "ssh -o 'IdentitiesOnly yes' -i /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem ec2-user@42.23.32.24"
+upload_server_upload_server_ssh_connection_command = "ssh -o 'IdentitiesOnly yes' -i /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem ec2-user@42.23.32.24"
 ssh_key_name = "wibl-upload-server-key"
 ssh_private_key_path = "/Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem"
 subnet_cidr = "10.0.1.0/24"
 subnet_id = "subnet-01fb0bb7c651868d5"
-tls_ca_crt = "/Users/JANE_USER/repos/WIBL/UploadServer/aws-build/certs/ca.crt"
+upload_server_ca_crt = "/Users/JANE_USER/repos/WIBL/UploadServer/awsbuild/certs/ca.crt"
 upload_bucket_arn = "arn:aws:s3:::unhjhc-wibl-upload-server-incoming"
 upload_topic_arn = "arn:aws:sns:us-east-2:XXXXXXXXXXXX:unhjhc-wibl-upload-server-conversion"
 vpc_cidr = "10.0.0.0/16"
@@ -188,19 +235,23 @@ vpc_id = "vpc-0e7990ba6c2518eb2"
 e1d270a9089efca544749da23f5c65a154ebb49972b4b4ae86b36fe1f8b70d18
 ```
 
+#### Configuring and testing UploadServer
+
 The `create.bash` script creates a lot of output, most of which has been omitted above. At the end you'll see the 
-Terraform outputs, in particular the `instance_public_ip` and `ssh_connection_command` variables. You can now use 
-the `instance_public_ip` to make an HTTPS request using `curl` (to which you'll have to pass the value of the 
-`tls_ca_crt` variable as the `--cacert` option) to test that your WIBL upload server instance is running and 
+Terraform outputs, in particular the `upload_server_public_ip` and `upload_server_ssh_connection_command` variables. You can now use 
+the `upload_server_public_ip` to make an HTTPS request using `curl` (to which you'll have to pass the value of the 
+`upload_server_ca_crt` variable as the `--cacert` option) to test that your WIBL upload server instance is running and 
 accessible via the internet:
 ```shell
-$ curl --cacert ./aws-build/certs/ca.crt "https://42.23.32.24" 
+$ curl --cacert ./awsbuild/certs/ca.crt "https://42.23.32.24" 
 checkin
 update
 ```
 
+> Note: If you ever need to view the Terraform outputs again, simply run [outputs.bash](scripts/cloud/Terraform/aws/outputs.bash).
+
 Now, you should also be able to make an SSH connection to the EC2 instance by copying and pasting the value of the
-`ssh_connection_command` (note: Answer "yes" when asked if you want to continue connecting, which you should only
+`upload_server_ssh_connection_command` (note: Answer "yes" when asked if you want to continue connecting, which you should only
 be asked the first time you connect):
 ```shell
 $ ssh -o 'IdentitiesOnly yes' -i /Users/JANE_USER/repos/WIBL/UploadServer/scripts/cloud/Terraform/aws/wibl-upload-server-key.pem ec2-user@42.23.32.24
@@ -280,11 +331,12 @@ $ sudo -u wibl tail -f /usr/local/wibl/upload-server/log/*.log
 time=2025-10-14T19:19:24.106Z level=INFO msg="starting server on :443"
 ```
 
-Then, in a separate terminal window, use `curl` to POST dummy data to the `/checkin` endpoint:
+Then, in a separate terminal window, use `curl` to POST dummy data to the `/checkin` endpoint using the IP address
+from the Terraform output variable `upload_server_public_ip`:
 ```shell
 $ curl -v --http1.1 \
         -u TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A:CC0E1FE1-46CA-4768-93A7-2252BF748118 \
-        --cacert ./aws-build/certs/ca.crt --fail-with-body "https://42.23.32.24/checkin" \                           
+        --cacert ./awsbuild/certs/ca.crt --fail-with-body "https://42.23.32.24/checkin" \                           
   -H 'Content-Type: application/json' \
   --data @-<<EOF
 {
@@ -321,7 +373,7 @@ EOF
 * Connected to 42.23.32.24 (42.23.32.24) port 443
 * ALPN: curl offers http/1.1
 * (304) (OUT), TLS handshake, Client hello (1):
-*  CAfile: ./aws-build/certs/ca.crt
+*  CAfile: ./awsbuild/certs/ca.crt
 *  CApath: none
 * (304) (IN), TLS handshake, Server hello (2):
 * (304) (IN), TLS handshake, Unknown (8):
@@ -379,7 +431,7 @@ MD5_DIGEST=$(md5sum --quiet $WIBL_FILE)
 
 curl -v --http1.1 \
 	-u TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A:CC0E1FE1-46CA-4768-93A7-2252BF748118 \
-	--cacert ./aws-build/certs/ca.crt --fail-with-body "https://42.23.32.24/update" \
+	--cacert ./awsbuild/certs/ca.crt --fail-with-body "https://42.23.32.24/update" \
 	-H 'accept: application/json' \
     -H 'Content-Type: application/octet-stream' \
     -H "Digest: md5=$MD5_DIGEST" \
@@ -392,7 +444,7 @@ curl -v --http1.1 \
 * Connected to 42.23.32.24 (42.23.32.24) port 443
 * ALPN: curl offers http/1.1
 * (304) (OUT), TLS handshake, Client hello (1):
-*  CAfile: ./aws-build/certs/ca.crt
+*  CAfile: ./awsbuild/certs/ca.crt
 *  CApath: none
 * (304) (IN), TLS handshake, Server hello (2):
 * (304) (IN), TLS handshake, Unknown (8):
@@ -454,6 +506,79 @@ time=2025-10-14T19:59:47.332Z level=DEBUG msg="TRANS: sending |{\"status\":\"suc
 128.2.3.4 - TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A [14/Oct/2025:19:59:47 +0000] "POST /update HTTP/1.1" 200 262144 - curl/8.7.1
 
 ...
+```
+
+##### Stopping or (re)starting UploadServer
+If you ever need to stop or restart your upload server process, log into your EC2 instance via SSH as described above.
+Then, first, use `systemctl` to check the status of your upload server:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ systemctl status wibl-upload-server
+● wibl-upload-server.service - WIBL upload-server
+     Loaded: loaded (/etc/systemd/system/wibl-upload-server.service; enabled; preset: disabled)
+     Active: active (running) since Wed 2026-12-02 18:51:22 UTC; 4min 55s ago
+   Main PID: 29766 (upload-server)
+      Tasks: 5 (limit: 1076)
+     Memory: 2.6M
+        CPU: 31ms
+     CGroup: /system.slice/wibl-upload-server.service
+             └─29766 /usr/local/wibl/upload-server/bin/upload-server -config /usr/local/wibl/upload-server/e>
+
+Dec 02 18:51:22 ip-10-0-2-111.ec2.internal systemd[1]: Starting wibl-upload-server.service - WIBL upload-serv>
+Dec 02 18:51:22 ip-10-0-2-111.ec2.internal systemd[1]: Started wibl-upload-server.service - WIBL upload-serve>
+Dec 02 18:51:22 ip-10-0-2-111.ec2.internal upload-server[29766]: time=2026-12-02T18:51:22.955Z level=INFO msg>
+Dec 02 18:51:48 ip-10-0-2-111.ec2.internal upload-server[29766]: 2026/12/02 18:51:48.277118 http: TLS handsh
+```
+
+You can stop the UploadServer process as follows:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ sudo systemctl stop wibl-upload-server
+```
+
+...check status again, confirming shutdown:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ systemctl status wibl-upload-server
+○ wibl-upload-server.service - WIBL upload-server
+     Loaded: loaded (/etc/systemd/system/wibl-upload-server.service; enabled; preset: disabled)
+     Active: inactive (dead) since Wed 2026-12-02 18:59:19 UTC; 3s ago
+   Duration: 37.475s
+    Process: 30033 ExecStart=/usr/local/wibl/upload-server/bin/upload-server -config /usr/local/wibl/upload->
+   Main PID: 30033 (code=killed, signal=TERM)
+        CPU: 6ms
+
+Dec 02 18:58:42 ip-10-0-2-111.ec2.internal systemd[1]: Starting wibl-upload-server.service - WIBL upload-serv>
+Dec 02 18:58:42 ip-10-0-2-111.ec2.internal systemd[1]: Started wibl-upload-server.service - WIBL upload-serve>
+Dec 02 18:58:42 ip-10-0-2-111.ec2.internal upload-server[30033]: time=2026-12-02T18:58:42.266Z level=INFO msg>
+Dec 02 18:59:19 ip-10-0-2-111.ec2.internal systemd[1]: Stopping wibl-upload-server.service - WIBL upload-serv>
+Dec 02 18:59:19 ip-10-0-2-111.ec2.internal systemd[1]: wibl-upload-server.service: Deactivated successfully.
+Dec 02 18:59:19 ip-10-0-2-111.ec2.internal systemd[1]: Stopped wibl-upload-server.service - WIBL upload-serve>
+```
+
+...start it again:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ sudo systemctl start wibl-upload-server
+```
+
+Check status and see that it has been recently started:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ systemctl status wibl-upload-server
+● wibl-upload-server.service - WIBL upload-server
+     Loaded: loaded (/etc/systemd/system/wibl-upload-server.service; enabled; preset: disabled)
+     Active: active (running) since Wed 2026-12-02 19:00:37 UTC; 3s ago
+   Main PID: 30168 (upload-server)
+      Tasks: 5 (limit: 1076)
+     Memory: 2.4M
+        CPU: 5ms
+     CGroup: /system.slice/wibl-upload-server.service
+             └─30168 /usr/local/wibl/upload-server/bin/upload-server -config /usr/local/wibl/upload-server/e>
+
+Dec 02 19:00:37 ip-10-0-2-111.ec2.internal systemd[1]: Starting wibl-upload-server.service - WIBL upload-serv>
+Dec 02 19:00:37 ip-10-0-2-111.ec2.internal systemd[1]: Started wibl-upload-server.service - WIBL upload-serve>
+Dec 02 19:00:37 ip-10-0-2-111.ec2.internal upload-server[30168]: time=2026-12-02T19:00:37.623Z level=INFO msg>
+```
+
+Or simply restart in one command:
+```shell
+[ec2-user@ip-10-0-2-111 upload-server]$ sudo systemctl restart wibl-upload-server
 ```
 
 ##### Log rotation and viewing logs in AWS CloudWatch
@@ -611,9 +736,9 @@ available](./build-add-logger.bash), which will compile the code [from the Go
 source](./src/tools/add-logger/insert-logger.go).  Then, create a dummy logger with:
 ```shell
 mkdir ./db
-add-logger -config ./config-local.json \
-           -logger TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A \
-           -password CC0E1FE1-46CA-4768-93A7-2252BF748118
+./add-logger -config ./config-local.json \
+             -logger TNNAME-F94E871E-8A66-4614-9E10-628FFC49540A \
+             -password CC0E1FE1-46CA-4768-93A7-2252BF748118
 ```
 where `TNAME` is your DCDB identifier (e.g., `UNHJHC`).  If you do not specify a password, one will be automatically
 created; the database file will also be created if it does not already exist (which also needs to be in the root of the
@@ -789,7 +914,7 @@ If there was a failure, the server will return:
 
 And the server console log should show the error so that you can fix it.
 
-To view the contents of the localstack S3 bucket to verify that the uploaded file was written to storage, you can
+To view the contents of the local floci S3 bucket to verify that the uploaded file was written to storage, you can
 use the `aws cli` as follows:
 ```shell
 export UPLOAD_BUCKET='unhjhc-wibl-incoming'

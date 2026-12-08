@@ -103,6 +103,21 @@ variable "static_bucket_regional_dns_name" {
     type = string
 }
 
+variable "ecs_task_execution_role_name" {
+    description = "Name of ECS task execution role to use for manager and frontend"
+    type        = string
+}
+
+variable "ecs_frontend_task_role_name" {
+    description = "Name of ECS task execution role to use for frontend"
+    type        = string
+}
+
+variable "ecs_cloudwatch_logs_policy_name" {
+    description = "Name of IAM policy allowing ECS tasks to send logs to CloudWatch"
+    type        = string
+}
+
 variable "map_name" {
     type = string
 }

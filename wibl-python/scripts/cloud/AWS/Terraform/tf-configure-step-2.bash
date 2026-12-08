@@ -2,7 +2,6 @@
 set -eu -o pipefail
 
 CONTENT_ROOT=$(realpath "$(dirname $0)/../../../..")
-
 source ${CONTENT_ROOT}/scripts/cloud/AWS/Terraform/tf-aws-init.sh
 
 ACCOUNT_REGION_BUCKET_NAME="${TF_STATE_BUCKET}-${AWS_ACCOUNT_NUMBER}-${AWS_REGION}-an"

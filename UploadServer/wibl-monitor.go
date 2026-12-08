@@ -59,6 +59,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -118,6 +119,7 @@ func main() {
 	srv := &http.Server{
 		Addr:         address,
 		Handler:      mux,
+		ErrorLog:     log.New(support.LogWriter{Logfn: support.Errorf}, "", 0),
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
