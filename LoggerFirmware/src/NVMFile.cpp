@@ -39,6 +39,8 @@ namespace logger {
 /// a JSON document when required.  The NVM file is simply the stringified version of the JSON.
 /// Note that the name of the file used for the NVM must meet the standards of the backing store
 /// (potentially SPIFFS, so often 8.3 names, but here LittleFS, which is a little more forgiving).
+/// Note that we use ESP32 debugging here, since this might be called before the Serial output
+/// interface is initialised.
 ///
 /// @param filename Name of the file in the NVM to open.
 
@@ -46,12 +48,12 @@ NVMFile::NVMFile(String const& filename)
 : m_backingStore(filename), m_changed(false)
 {
     if (!LittleFS.exists(filename)) {
-        File f = LittleFS.open(filename, "w", true);
+        File f = LittleFS.open(filename, "w", true); // Create if it doesn't already exist
         f.close();
     }
-    File f = LittleFS.open(filename.c_str(), "r"); // Create if it doesn't already exist
+    File f = LittleFS.open(filename.c_str(), "r");
     if (!f) {
-        Serial.printf("ERR: failed to open \"%s\" for NVM file read.\n", filename.c_str());
+        log_e("Failed to open NVM file \"%s\"for read.", filename.c_str());
         m_backingStore = "";
         return;
     }
@@ -62,7 +64,20 @@ NVMFile::NVMFile(String const& filename)
         // so that the string will parse without failing in the ArduinoJson library.
         m_contents = String("{}");
     }
-    //Serial.printf("DBG: NVMFile() read |%s| from |%s|\n", m_contents.c_str(), m_backingStore.c_str());
+}
+
+void NVMFile::Flush(void)
+{
+    if (Valid() && m_changed) {
+        File f = LittleFS.open(m_backingStore.c_str(), "w", true);
+        if (!f) {
+            Serial.printf("ERR: failed to open |%s| for NVM file write.\n", m_backingStore.c_str());
+            return;
+        }
+        f.print(m_contents);
+        f.close();
+        m_changed = false;
+    }
 }
 
 /// Write the contents of the object to non-volatile memory space on the logger as a simple
@@ -74,18 +89,7 @@ NVMFile::NVMFile(String const& filename)
 
 NVMFile::~NVMFile(void)
 {
-    if (Valid()) {
-        if (m_changed) {
-            File f = LittleFS.open(m_backingStore.c_str(), "w", true);
-            if (!f) {
-                Serial.printf("ERR: failed to open |%s| for NVM file write.\n", m_backingStore.c_str());
-                return;
-            }
-            //Serial.printf("DBG: ~NVMFile() writing |%s| to |%s|.\n", m_contents.c_str(), m_backingStore.c_str());
-            f.print(m_contents);
-            f.close();
-        }
-    }
+    Flush();
 }
 
 /// Start a modification to the contents of the object.  This translates the contents of the
@@ -184,9 +188,6 @@ JsonDocument NVMFile::get_contents(void) const
 
 bool NVMFile::Set(JsonDocument& doc)
 {
-    if (!Valid()) {
-        return false;
-    }
     m_contents.clear();
     serializeJson(doc, m_contents);
     m_changed = true;
@@ -201,9 +202,6 @@ bool NVMFile::Set(JsonDocument& doc)
 
 bool NVMFile::Set(String const& doc)
 {
-    if (!Valid()) {
-        return false;
-    }
     m_contents = doc;
     m_changed = true;
     return true;

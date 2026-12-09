@@ -27,6 +27,8 @@
  */
 
 #include <Arduino.h>
+#include "LittleFS.h"
+
 #include "Configuration.h"
 #include "ArduinoJson.h"
 #include "N0183Logger.h"
@@ -37,6 +39,30 @@
 
 namespace logger {
 
+/// @brief  RAII class to mount and unmount the LittleFS filesystem for NVM storage
+///
+/// In order for us to have a configuration that's valid when the setup routine starts, we need to static
+/// instantiate the \a Configuration class, but to do that we need to be able to access files in LittleFS
+/// in the flash memory.  Instantiating this RAII class ensures that LittleFS is mounted before any
+/// configuration objects are created, and unmounted when the program ends (if it ever does).  Note that the
+/// C++ standard ensures that globals are constructed in the order they are defined within a translation unit,
+/// so this mountFilesystem object can be constructed before any other global objects that depend on LittleFS
+/// so long as it appears first in this unit.
+class MountFilesystem {
+    public:
+        MountFilesystem(void) {
+            if (!LittleFS.begin(true)) {
+                log_e("Failed to mount LittleFS for NVM store.");
+            } else {
+                log_i("Mounted LittleFS for NVM store.");
+            }
+        }
+        ~MountFilesystem(void) {
+            LittleFS.end();
+        }
+};
+
+MountFilesystem mountFilesystem; // This should be initialise first, and mount LittleFS for the flash system
 Configuration LoggerConfig; ///< Static parameter to use for lookups (rather than making them on the heap)
 RunningState LoggerState;   ///< Static parameter to use for lookups (rather than making them on the heap)
 
@@ -63,6 +89,7 @@ Configuration::Configuration(String const& basename)
         // Note that we always assume that the configuration is valid, since it's compiled in,
         // and don't check for version, etc.
         Set(String(stable_config));
+        Flush();
     }
 }
 
@@ -70,6 +97,7 @@ Configuration::Configuration(String const& basename, Configuration const& ref)
 : NVMFile(basename)
 {
     Set(ref.JSONRepresentation());
+    Flush();
 }
 
 bool Configuration::SetConfiguration(String const& json_config)
@@ -93,12 +121,15 @@ bool Configuration::SetConfiguration(String const& json_config)
         return false;
     }
     Set(params);
+    Flush();
     return true;
 }
 
 bool Configuration::SetConfiguration(Configuration const& ref)
 {
-    return Set(ref.Get());
+    bool r = Set(ref.Get());
+    Flush();
+    return r;
 }
 
 JsonDocument Configuration::GetConfiguration(bool secure)
@@ -118,8 +149,8 @@ JsonDocument Configuration::GetConfiguration(bool secure)
 
     if (secure) {
         params["shipname"] = "REMOVED";
-        params["wifi"]["station"]["password"] = "REMOVED";
-        params["wifi"]["ap"]["password"] = "REMOVED";
+        params["wifi"]["passwords"]["station"] = "REMOVED";
+        params["wifi"]["passwords"]["ap"] = "REMOVED";
         params["upload"]["token"] = "REMOVED";
         params["upload"]["cert"] = "REMOVED";
     }
@@ -142,8 +173,7 @@ void Configuration::SerialiseConfiguration(Serialiser *ser, uint64_t now, bool s
 bool Configuration::IsValid(void)
 {
     JsonDocument config(GetConfiguration());
-    if (config["uniqueID"].as<String>().isEmpty() ||
-        config["uniqueID"].as<String>() == "TNODEID") {
+    if (config["uniqueID"].as<String>().isEmpty()) {
         return false;
     } else {
         return true;
@@ -209,6 +239,7 @@ void Configuration::Enable(Enables enable, bool enabled)
             return;
     }
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::SetUniqueIdentity(String const& uniqueid)
@@ -216,6 +247,7 @@ void Configuration::SetUniqueIdentity(String const& uniqueid)
     JsonDocument config(BeginTransaction());
     config["uniqueID"] = uniqueid;
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::SetShipname(String const& shipname)
@@ -223,6 +255,7 @@ void Configuration::SetShipname(String const& shipname)
     JsonDocument config(BeginTransaction());
     config["shipname"] = shipname;
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::GetIdentity(String *uniqueid, String *shipname)
@@ -241,6 +274,7 @@ void Configuration::SetWiFiSSID(WiFi mode, String const& ssid)
     JsonDocument config(BeginTransaction());
     config["wifi"]["ssids"][mode == WiFi::STATION ? "station" : "ap"] = ssid;
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::SetWiFiPassword(WiFi mode, String const& password)
@@ -248,6 +282,7 @@ void Configuration::SetWiFiPassword(WiFi mode, String const& password)
     JsonDocument config(BeginTransaction());
     config["wifi"]["passwords"][mode == WiFi::STATION ? "station" : "ap"] = password;
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::GetWiFiCreds(WiFi mode, String *ssid, String *password)
@@ -266,6 +301,7 @@ void Configuration::SetWiFiMode(WiFi mode)
     JsonDocument config(BeginTransaction());
     config["wifi"]["mode"] = (mode == WiFi::STATION) ? "Station" : "AP";
     EndTransaction(config);
+    Flush();
 }
 
 Configuration::WiFi Configuration::GetWiFiMode(void)
@@ -286,6 +322,7 @@ void Configuration::SetWiFiJoinParams(uint32_t retries, uint32_t delay, uint32_t
     config["wifi"]["station"]["delay"] = delay;
     config["wifi"]["station"]["timeout"] = timeout;
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::GetWiFiJoinParams(uint32_t *retries, uint32_t *delay, uint32_t *timeout)
@@ -307,6 +344,8 @@ void Configuration::SetMDNSName(String const& name)
     JsonDocument config(BeginTransaction());
     config["wifi"]["station"]["mdns"] = name;
     EndTransaction(config);
+    EndTransaction(config);
+    Flush();
 }
 
 String Configuration::GetMDNSName(void)
@@ -321,6 +360,7 @@ void Configuration::SetBaudRate(N1KPort port, uint32_t rate)
     JsonDocument config(BeginTransaction());
     config["baudrate"][port == N1KPort::PORT1 ? "port1" : "port2"] = rate;
     EndTransaction(config);
+    Flush();
 }
 
 uint32_t Configuration::GetBaudRate(N1KPort port)
@@ -334,6 +374,7 @@ void Configuration::SetBridgePort(uint16_t port)
     JsonDocument config(BeginTransaction());
     config["udpbridge"] = port;
     EndTransaction(config);
+    Flush();
 }
 
 uint16_t Configuration::GetBridgePort(void)
@@ -351,6 +392,7 @@ void Configuration::SetUploadParams(UploadParams const& params)
     config["upload"]["duration"] = params.duration;
     config["upload"]["timeout"] = params.timeout;
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::GetUploadParams(UploadParams *params)
@@ -375,6 +417,7 @@ void Configuration::SetUploadAuth(String const *token, String const *cert)
         config["upload"]["cert"] = *cert;
     }
     EndTransaction(config);
+    Flush();
 }
 
 void Configuration::GetUploadAuth(String *token, String *cert)

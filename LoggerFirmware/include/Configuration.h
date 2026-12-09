@@ -56,7 +56,7 @@ String FirmwareVersion(void);
 
 class Configuration : public NVMFile {
 public:
-    Configuration(String const& basename = "config");
+    Configuration(String const& basename = "/config.jsn");
     Configuration(String const& basename, Configuration const& ref);
 
     bool SetConfiguration(String const& json_config);

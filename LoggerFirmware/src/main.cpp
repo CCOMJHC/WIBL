@@ -95,7 +95,7 @@ void setup()
 
     Serial.begin(115200);
 
-    Serial.printf("*\n*\n*\n* BOOTING WIBL DATA LOGGER, FIRMWARE VERSION %s\n*\n* For more information: http://wibl.ccom.unh.edu\n*\n*\n*\n", logger::FirmwareVersion().c_str());
+    Serial.printf("*\n*\n*\n* BOOTING WIBL DATA LOGGER, FIRMWARE VERSION %s\n*\n* For more information: https://wibl.ccom.unh.edu\n*\n*\n*\n", logger::FirmwareVersion().c_str());
 
     Serial.printf("DBG: At boot, heap is %ld B (%ld B free)\n", heap_size, heap_free);
     Serial.printf("DBG: ");

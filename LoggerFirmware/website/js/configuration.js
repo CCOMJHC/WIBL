@@ -57,7 +57,7 @@ function createJSONConfig() {
     const port2BaudRate = document.getElementById("port2-baud").value;
     let config = `{
         "version": {
-            "commandproc": "1.4.2"
+            "commandproc": "1.4.3"
         },
         "uniqueID": "${uniqueID}",
         "shipname": "${shipname}",

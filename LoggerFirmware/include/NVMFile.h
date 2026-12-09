@@ -66,7 +66,7 @@ public:
     /// the something valid was read from the file representation.
     ///
     /// @return True if the object has a valid configuration, otherwise false
-    bool Valid(void) const { return !m_contents.isEmpty(); }
+    bool Valid(void) const { return !Empty(); }
 
     /// @brief Generate a string representation of the underlying object, optionally indented
     String JSONRepresentation(bool indented = false) const;
@@ -87,11 +87,13 @@ protected:
     bool Set(String const& doc);
     String const& Get(void) const { return m_contents; }
     /// @brief Check whether the internal representation of the object is empty
-    bool Empty(void) { return m_contents.length() <= 2; }
+    bool Empty(void) const { return m_contents.length() <= 2; }
     /// @brief Remove the contents of the object
     void Clear(void) { m_contents = String("{}"); m_changed = true; }
     /// @brief Estimate the target capacity for the JsonDocument
     size_t EstimateCapacity(String const& minified);
+    /// @brief Write the contents of the object to the backing store if changed
+    void Flush(void);
 
 private:
     String  m_backingStore; ///< Name of the file in the NVM to use for the object

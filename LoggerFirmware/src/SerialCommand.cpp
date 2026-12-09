@@ -1181,7 +1181,7 @@ void SerialCommand::ReportCurrentStatus(CommandSource src)
 
 void SerialCommand::ReportLabDefaults(CommandSource src)
 {
-    logger::Configuration spec("labdefaults");
+    logger::Configuration spec("/labdefs.jsn");
     EmitJSON(spec.GetConfiguration(), src);
 }
 
@@ -1196,7 +1196,7 @@ void SerialCommand::ReportLabDefaults(CommandSource src)
 
 void SerialCommand::SetLabDefaults(String const& spec, CommandSource src)
 {
-    logger::Configuration defaults("labdefaults");
+    logger::Configuration defaults("/labdefs.jsn");
     if (defaults.SetConfiguration(spec)) {
         if (src == CommandSource::SerialPort) {
             EmitMessage("INFO: set lab defaults.\n", src);
@@ -1228,7 +1228,7 @@ void SerialCommand::SetLabDefaults(String const& spec, CommandSource src)
 
 void SerialCommand::ResetLabDefaults(CommandSource src)
 {
-    logger::Configuration defaults("labdefaults");
+    logger::Configuration defaults("/labdefs.jsn");
     if (defaults.IsValid()) {
         logger::LoggerConfig.SetConfiguration(defaults);
         if (src == CommandSource::SerialPort) {
@@ -1335,7 +1335,7 @@ void SerialCommand::SnapshotResource(String const& resource, CommandSource src)
         serializeJson(json, contents);
         rc = m_logManager->WriteSnapshot("config.jsn", contents, url);
     } else if (resource == "defaults") {
-        logger::Configuration params("labdefaults");
+        logger::Configuration params("/labdefs.jsn");
         String defaults;
         serializeJson(params.GetConfiguration(), defaults);
         rc = m_logManager->WriteSnapshot("defaults.jsn", defaults, url);
@@ -1350,7 +1350,7 @@ void SerialCommand::SnapshotResource(String const& resource, CommandSource src)
         serializeJson(json, contents);
         m_logManager->WriteSnapshot("config.jsn", contents, url);
         contents.clear(); // Because the JSON serialisation appends ...
-        serializeJson(logger::Configuration("labdefaults").GetConfiguration(), contents);
+        serializeJson(logger::Configuration("/labdefs.jsn").GetConfiguration(), contents);
         m_logManager->WriteSnapshot("defaults.jsn", contents, url);
         json = JsonDocument(logger::status::GenerateFilelist(m_logManager));
         contents.clear(); // Because the JSON serialisation appends ...
@@ -1375,7 +1375,7 @@ void SerialCommand::ReportUploadConfig(CommandSource src)
 {
     if (src == CommandSource::SerialPort) {
         logger::Configuration::UploadParams params;
-        String upload_address, upload_port, upload_timeout, upload_interval, upload_duration;
+        logger::LoggerConfig.GetUploadParams(&params);
         EmitMessage(String("Upload is ") +
             (logger::LoggerConfig.IsEnabled(logger::Configuration::Enables::UPLOADS) ? "on" : "off") +
             " with URL " + params.url() +
@@ -1396,22 +1396,28 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
         bool state;
         if (command == "on") {
             state = true;
-        } else if (command == "off") {
-            state = false;
         } else {
-            EmitMessage("ERR: unrecognised 'upload' enable state (only 'on' and 'off' are allowed).\n", src);
-            if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            }
-            return;
+            state = false;
         }
         logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, state);
         return;
     }
 
-    // Note that anything like "upload on x y" will drop through since the test is for equivalence above.
+    // Note that anything like "upload on x y" will drop through since the test is for equivalence above,
+    // but "upload off" should just set the enable state and not expect further parameters.
+    if (command.startsWith("off")) {
+        // If the command is "upload off", we don't expect further parameters, so we can return early.
+        EmitMessage("WARN: upload off should have no additional parameters (but upload is disabled).\n", src);
+        logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, false);
+        return;
+    }
 
     int addr_position = 0; // Address should be first in the command, but this helps clarity below.
+    if (command.startsWith("on")) {
+        // If we fell through here for a combination enable and specification, then we need to skip the
+        // enable command before looking for the address.
+        addr_position = command.indexOf(' ', 1) + 1;
+    }
     int port_position = command.indexOf(' ', addr_position) + 1;
     int timeout_position = command.indexOf(' ', port_position) + 1;
     int interval_position = command.indexOf(' ', timeout_position) + 1;
