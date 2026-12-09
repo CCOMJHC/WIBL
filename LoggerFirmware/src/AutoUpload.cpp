@@ -43,21 +43,17 @@ namespace net {
 UploadManager::UploadManager(logger::Manager *logManager)
 : m_logManager(logManager), m_timeout(-1), m_lastUploadCycle(0)
 {
-    String server, port, upload_interval, upload_duration, timeout;
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_SERVER_S, server);
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_PORT_S, port);
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_INTERVAL_S, upload_interval);
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_DURATION_S, upload_duration);
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_TIMEOUT_S, timeout);
-    if (server.isEmpty()) {
+    logger::Configuration::UploadParams params;
+    logger::LoggerConfig.GetUploadParams(&params);
+
+    if (params.address.isEmpty()) {
         m_logManager = nullptr;
         return;
     }
-    if (port.isEmpty()) port = String("80");
-    m_serverURL = String("https://") + server + ":" + port + "/";
-    m_uploadInterval = static_cast<unsigned long>(upload_interval.toDouble() * 1000.0);
-    m_uploadDuration = static_cast<unsigned long>(upload_duration.toDouble() * 1000.0);
-    m_timeout = static_cast<int32_t>(timeout.toDouble() * 1000.0);
+    m_serverURL = params.url();
+    m_uploadInterval = static_cast<unsigned long>(params.interval * 1000.0);
+    m_uploadDuration = static_cast<unsigned long>(params.duration * 1000.0);
+    m_timeout = static_cast<int32_t>(params.timeout * 1000.0);
 }
 
 UploadManager::~UploadManager(void)
@@ -107,7 +103,7 @@ public:
         if (!m_wifi) {
             return;
         }
-        logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_CERT_S, m_cert);
+        logger::LoggerConfig.GetUploadAuth(nullptr, &m_cert);
         if (m_cert.length() == 0) {
             delete m_wifi;
             m_wifi = nullptr;
@@ -134,10 +130,10 @@ private:
 String AuthHeader(void)
 {
     String logger_uuid, upload_token, upload_header;
+    logger::LoggerConfig.GetIdentity(&logger_uuid, nullptr);
+    logger::LoggerConfig.GetUploadAuth(&upload_token, nullptr);
 
-    if (logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_MODULEID_S, logger_uuid) &&
-        logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_TOKEN_S, upload_token) &&
-        !upload_token.isEmpty()) {
+    if (!upload_token.isEmpty() && upload_token != "NOTSET") {
         String auth_token = logger_uuid + ":" + upload_token;
         upload_header = String("Basic ") + base64::encode(auth_token);
     } else {

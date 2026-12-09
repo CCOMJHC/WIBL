@@ -73,27 +73,18 @@ SerialCommand::SerialCommand(nmea::N2000::Logger *CANLogger,
 
     Serial.printf("DBG: After WiFi interface create, heap free = %ld B, delta = %ld B\n",
         heap.CurrentSize(), heap.DeltaSinceLast());
-    bool start_wifi;
-    if (logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_WEBSERVER_B, start_wifi)
-        && start_wifi) {
+    if (logger::LoggerConfig.IsEnabled(logger::Configuration::WEBSERVER)) {
         if (m_wifi->Startup()) {
             Serial.printf("DBG: After WiFi interface start, heap free = %ld B, delta = %ld B\n",
                 heap.CurrentSize(), heap.DeltaSinceLast());
-
-            bool start_bridge;
-            logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_BRIDGE_B, start_bridge);
-            if (start_bridge) {
+            if (logger::LoggerConfig.IsEnabled(logger::Configuration::UDPBRIDGE)) {
                 m_bridge = new nmea::N0183::PointBridge();
-
                 Serial.printf("DBG: After UDP bridge start, heap free = %ld B, delta = %ld B\n",
                     heap.CurrentSize(), heap.DeltaSinceLast());
             } else {
                 m_bridge = nullptr;
             }
-
-            bool start_autoupload;
-            logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_UPLOAD_B, start_autoupload);
-            if (start_autoupload) {
+            if (logger::LoggerConfig.IsEnabled(logger::Configuration::UPLOADS)) {
                 m_uploadManager = new net::UploadManager(m_logManager);
                 Serial.printf("DBG: After UploadManager start, heap free = %ld B, delta = %ld B\n",
                     heap.CurrentSize(), heap.DeltaSinceLast());
@@ -235,10 +226,11 @@ void SerialCommand::ReportIdentificationString(CommandSource src)
 {
     if (src == CommandSource::SerialPort) EmitMessage("Module identification string: ", src);
     String id;
-    if (logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_MODULEID_S, id)) {
-        EmitMessage(id + "\n", src);
-    } else {
+    logger::LoggerConfig.GetIdentity(&id, nullptr);
+    if (id.isEmpty()) {
         EmitMessage("UNKNOWN\n", src);
+    } else {
+        EmitMessage(id + "\n", src);
     }
 }
 
@@ -251,16 +243,11 @@ void SerialCommand::ReportIdentificationString(CommandSource src)
 
 void SerialCommand::SetIdentificationString(String const& identifier, CommandSource src)
 {
-    if (logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_MODULEID_S, identifier)) {
-        if (src == CommandSource::SerialPort) {
-            EmitMessage("INFO: UUID accepted.\n", src);
-        } else {
-            ReportConfigurationJSON(src);
-        }
+    logger::LoggerConfig.SetUniqueIdentity(identifier);
+    if (src == CommandSource::SerialPort) {
+        EmitMessage("INFO: UUID accepted.\n", src);
     } else {
-        EmitMessage("ERR: module identification string file failed to write.", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        ReportConfiguration(src);
     }
 }
 
@@ -273,11 +260,12 @@ void SerialCommand::SetIdentificationString(String const& identifier, CommandSou
 void SerialCommand::ReportShipname(CommandSource src)
 {
     if (src == CommandSource::SerialPort) EmitMessage("Shipname: ", src);
-    String id;
-    if (logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_SHIPNAME_S, id)) {
-        EmitMessage(id + "\n", src);
-    } else {
+    String shipname;
+    logger::LoggerConfig.GetIdentity(nullptr, &shipname);
+    if (shipname.isEmpty()) {
         EmitMessage("UNKNOWN\n", src);
+    } else {
+        EmitMessage(shipname + "\n", src);
     }
 }
 
@@ -293,16 +281,11 @@ void SerialCommand::ReportShipname(CommandSource src)
 
 void SerialCommand::SetShipname(String const& name, CommandSource src)
 {
-    if (logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_SHIPNAME_S, name)) {
-        if (src == CommandSource::SerialPort) {
-            EmitMessage("INFO: Shipname accepted.\n", src);
-        } else {
-            ReportConfigurationJSON(src);
-        }
+    logger::LoggerConfig.SetShipname(name);
+   if (src == CommandSource::SerialPort) {
+        EmitMessage("INFO: Shipname accepted.\n", src);
     } else {
-        EmitMessage("ERR: shipname string failed to write.", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        ReportConfiguration(src);
     }
 }
 
@@ -378,9 +361,9 @@ void SerialCommand::SetWiFiSSID(String const& params, CommandSource src)
     int position = params.indexOf(" ") + 1;
     String ssid = params.substring(position);
     if (params.startsWith("ap")) {
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_AP_SSID_S, ssid);
+        logger::LoggerConfig.SetWiFiSSID(logger::Configuration::ACCESSPOINT, ssid);
     } else if (params.startsWith("station")) {
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_STATION_SSID_S, ssid);
+        logger::LoggerConfig.SetWiFiSSID(logger::Configuration::STATION, ssid);
     } else {
         EmitMessage("ERR: WiFi SSID must specify 'ap' or 'station' as first parameter.\n", src);
         if (src == CommandSource::WirelessPort && m_wifi != nullptr)
@@ -388,7 +371,7 @@ void SerialCommand::SetWiFiSSID(String const& params, CommandSource src)
         return;
     }
     if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src, true);
+        ReportConfiguration(src, true);
     }
 }
 
@@ -400,12 +383,12 @@ void SerialCommand::GetWiFiSSID(CommandSource src)
 {
     if (src == CommandSource::SerialPort) {
         String ap_ssid, station_ssid;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_AP_SSID_S, ap_ssid);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_SSID_S, station_ssid);
+        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::ACCESSPOINT, &ap_ssid, nullptr);
+        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::STATION, &station_ssid, nullptr);
         EmitMessage("WiFi AP SSID: " + ap_ssid + "\n", src);
         EmitMessage("WiFi Station SSID: " + station_ssid + "\n", src);
     } else if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src, true);
+        ReportConfiguration(src, true);
     } else {
         EmitMessage("ERR: command source not recognised - who are you?\n", src);
     }
@@ -428,9 +411,9 @@ void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
         return;
     }
     if (params.startsWith("ap")) {
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_AP_PASSWD_S, password);
+        logger::LoggerConfig.SetWiFiPassword(logger::Configuration::ACCESSPOINT, password);
     } else if (params.startsWith("station")) {
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_STATION_PASSWD_S, password);
+        logger::LoggerConfig.SetWiFiPassword(logger::Configuration::STATION, password);
     } else {
         EmitMessage("ERR: WiFi password must specify 'ap' or 'station' as first parameter.\n", src);
         if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
@@ -439,7 +422,7 @@ void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
         return;
     }
     if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src, true);
+        ReportConfiguration(src, true);
     }
 }
 
@@ -451,12 +434,12 @@ void SerialCommand::GetWiFiPassword(CommandSource src)
 {
     if (src == CommandSource::SerialPort) {
         String ap_password, station_password;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_AP_PASSWD_S, ap_password);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_PASSWD_S, station_password);
+        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::ACCESSPOINT, nullptr, &ap_password);
+        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::STATION, nullptr, &station_password);
         EmitMessage("WiFi AP Password: " + ap_password + "\n", src);
         EmitMessage("WiFi Station Password: " + station_password + "\n", src);
     } else if (src == CommandSource::WirelessPort) {
-         ReportConfigurationJSON(src, true);
+         ReportConfiguration(src, true);
     } else {
         EmitMessage("ERR: command source not recognised - who are you?\n", src);
     }
@@ -476,9 +459,9 @@ void SerialCommand::SetMDNSName(String const& params, CommandSource src)
         }
         return;
     }
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_MDNS_NAME_S, params);
+    logger::LoggerConfig.SetMDNSName(params);
     if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src, true);
+        ReportConfiguration(src, true);
     }
 }
 
@@ -489,11 +472,10 @@ void SerialCommand::SetMDNSName(String const& params, CommandSource src)
 void SerialCommand::GetMDNSName(CommandSource src)
 {
     if (src == CommandSource::SerialPort) {
-        String mdns_name;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_MDNS_NAME_S, mdns_name);
+        String mdns_name = logger::LoggerConfig.GetMDNSName();
         EmitMessage("WiFi mDNS responder name: " + mdns_name + "\n", src);
     } else if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src, true);
+        ReportConfiguration(src, true);
     } else {
         EmitMessage("ERR: command source not recognised - who are you?!\n", src);
     }
@@ -512,14 +494,11 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
             Serial.printf("DBG: Before starting WiFi, heap free = %ld B\n", heap.CurrentSize());
             if (m_wifi->Startup()) {
                 EmitMessage("WiFi started on ", src);
-                String ip_address;
-                logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_WIFIIP_S, ip_address);
+                String ip_address = logger::LoggerState.GetWiFiAddress();
                 EmitMessage(ip_address + "\n", src);
                 Serial.printf("DBG: After WiFi startup, heap fee = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
                 
-                bool start_bridge;
-                logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_BRIDGE_B, start_bridge);
-                if (start_bridge) {
+                if (logger::LoggerConfig.IsEnabled(logger::Configuration::UDPBRIDGE)) {
                     if (m_bridge == nullptr)
                         m_bridge = new nmea::N0183::PointBridge();
                     Serial.printf("DBG: After UDP bridge start, heap free = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
@@ -556,10 +535,10 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
         }
     } else if (command == "accesspoint") {
         m_wifi->SetWirelessMode(WiFiAdapter::WirelessMode::ADAPTER_SOFTAP);
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, "AP-Enabled");
+        logger::LoggerState.SetWiFiStatus(logger::RunningState::TimePoint::CURRENT, "AP-Enabled");
     } else if (command == "station") {
         m_wifi->SetWirelessMode(WiFiAdapter::WirelessMode::ADAPTER_STATION);
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, "Station-Enabled");
+        logger::LoggerState.SetWiFiStatus(logger::RunningState::TimePoint::CURRENT, "Station-Enabled");    
     } else {
         EmitMessage("ERR: wireless management command not recognised.", src);
         if (src == CommandSource::WirelessPort && m_wifi != nullptr)
@@ -567,7 +546,7 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
         return;
     }
     if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src);
+        ReportConfiguration(src);
     }
 }
 
@@ -661,7 +640,7 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
     uint32_t port;
     String baud_rate_str;
     uint32_t baud_rate;
-    logger::Config::ConfigParam channel;
+    logger::Configuration::N1KPort channel;
     
     if (m_serialLogger == nullptr) {
         EmitMessage("WARN: NMEA0183 logger disabled, expect no effect from this command.\n", src);
@@ -669,9 +648,9 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
     port = params.substring(0,1).toInt();
     if (port == 1 || port == 2) {
         if (port == 1)
-            channel = logger::Config::ConfigParam::CONFIG_BAUDRATE_1_S;
+            channel = logger::Configuration::N1KPort::PORT1;
         else
-            channel = logger::Config::ConfigParam::CONFIG_BAUDRATE_2_S;
+            channel = logger::Configuration::N1KPort::PORT2;
     } else {
         EmitMessage("ERR: serial channel must be in {1,2}.\n", src);
         if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
@@ -688,11 +667,11 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
         }
         return;
     }
-    logger::LoggerConfig.SetConfigString(channel, baud_rate_str);
+    logger::LoggerConfig.SetBaudRate(channel, baud_rate);
     if (src == CommandSource::SerialPort) {
         EmitMessage("INFO: speed set, remember to reboot to have this take effect.\n", src);
     } else if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src);
+        ReportConfiguration(src);
     } else {
         EmitMessage("ERR: command source not recognised - who are you?\n", src);
     }
@@ -730,23 +709,15 @@ void SerialCommand::ConfigureLoggers(String const& params, CommandSource src)
     logger = params.substring(position);
 
     if (logger.startsWith("nmea2000")) {
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_NMEA2000_B, state);
+        logger::LoggerConfig.Enable(logger::Configuration::NMEA2000, state);
     } else if (logger.startsWith("nmea0183")) {
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_NMEA0183_B, state);
+        logger::LoggerConfig.Enable(logger::Configuration::NMEA0183, state);
     } else if (logger.startsWith("imu")) {
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_MOTION_B, state);
+        logger::LoggerConfig.Enable(logger::Configuration::IMU, state);
     } else if (logger.startsWith("gnss")) {
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_GNSS_B, state);
+        logger::LoggerConfig.Enable(logger::Configuration::GNSS, state);
     } else if (logger.startsWith("power")) {
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_POWMON_B, state);
-    } else if (logger.startsWith("sdio")) {
-#ifndef DEBUG_NEMO30
-        if (!state) {
-            EmitMessage("ERR: cannot turn off SDIO memory card interface for this logger.\n", src);
-            state = true;
-        }
-#endif
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_SDMMC_B, state);
+        logger::LoggerConfig.Enable(logger::Configuration::POWER, state);
     } else if (logger.startsWith("bridge")) {
         if (state) {
             // If we're configuring on, then there should also be a port number
@@ -756,9 +727,9 @@ void SerialCommand::ConfigureLoggers(String const& params, CommandSource src)
                 EmitMessage("ERR: UDP bridge port is not valid.\n", src);
                 return;
             }
-            logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_BRIDGE_PORT_S, port);
+            logger::LoggerConfig.SetBridgePort(port_number);
         }
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_BRIDGE_B, state);
+        logger::LoggerConfig.Enable(logger::Configuration::UDPBRIDGE, state);
     } else {
         EmitMessage("ERR: logger name not recognised.\n", src);
     }
@@ -812,89 +783,9 @@ void SerialCommand::ConfigurePassthrough(String const& params, CommandSource src
 /// @param secure Flag: true if the channel is trusted, and password information can be given
 /// @return N/A
 
-void SerialCommand::ReportConfigurationJSON(CommandSource src, bool secure)
+void SerialCommand::ReportConfiguration(CommandSource src, bool secure)
 {
-    EmitJSON(logger::ConfigJSON::ExtractConfig(secure), src);
-}
-
-/// Provide summary report of all of the configuration parameters being managed by the Confgiuration
-/// module.  Some of this information can be determined from other locations, but this might be simpler
-/// for some purposes (e.g., getting a synoptic list of all of the configuration parameters to set up
-/// a GUI for configuration purposes).
-///
-/// \param src  Channel on which to report the configuration (Serial, WiFi, BLE)
-
-void SerialCommand::ReportConfiguration(CommandSource src)
-{
-    bool bin_param;
-    String string_param;
-
-    EmitMessage("Configuration Parameters:\n", src);
-    EmitMessage("  NMEA0183 Logger: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_NMEA0183_B, bin_param);
-    EmitMessage(bin_param ? "on\n" : "off\n", src);
-    EmitMessage("  NMEA2000 Logger: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_NMEA2000_B, bin_param);
-    EmitMessage(bin_param ? "on\n" : "off\n", src);
-    EmitMessage("  IMU Logger: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_MOTION_B, bin_param);
-    EmitMessage(bin_param ? "on\n" : "off\n", src);
-    EmitMessage("  Power Monitor: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_POWMON_B, bin_param);
-    EmitMessage(bin_param ? "on\n" : "off\n", src);
-    EmitMessage("  SDIO-MMC Interface: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_SDMMC_B, bin_param);
-    EmitMessage(bin_param ? "on\n" : "off\n", src);
-    EmitMessage("  Bridge UDP: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_BRIDGE_B, bin_param);
-    EmitMessage(bin_param ? "on\n" : "off\n", src);
-
-    EmitMessage("  Webserver: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_WEBSERVER_B, bin_param);
-    EmitMessage(bin_param ? "on" : "off", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_DELAY_S, string_param);
-    EmitMessage(" " + string_param, src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_RETRIES_S, string_param);
-    EmitMessage(" " + string_param, src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_TIMEOUT_S, string_param);
-    EmitMessage(" " + string_param + "\n", src);
-
-    EmitMessage("  Upload: ", src);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_UPLOAD_B, bin_param);
-    EmitMessage(bin_param ? "on" : "off", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_SERVER_S, string_param);
-    EmitMessage(" " + string_param, src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_PORT_S, string_param);
-    EmitMessage(":" + string_param, src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_TIMEOUT_S, string_param);
-    EmitMessage(" " + string_param, src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_INTERVAL_S, string_param);
-    EmitMessage(" " + string_param, src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_DURATION_S, string_param);
-    EmitMessage(" " + string_param + "\n", src);
-
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_MODULEID_S, string_param);
-    EmitMessage("  Module ID String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_SHIPNAME_S, string_param);
-    EmitMessage("  Shipname String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_AP_SSID_S, string_param);
-    EmitMessage("  WiFi AP SSID String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_AP_PASSWD_S, string_param);
-    EmitMessage("  WiFi AP Password String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_SSID_S, string_param);
-    EmitMessage("  WiFi Client SSID String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_PASSWD_S, string_param);
-    EmitMessage("  WiFi Client Password String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_WIFIIP_S, string_param);
-    EmitMessage("  WiFi IP Address String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_WIFIMODE_S, string_param);
-    EmitMessage("  WiFi Mode String: " + string_param + "\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_BAUDRATE_1_S, string_param);
-    EmitMessage("  Serial Channel 1 Speed: " + string_param + " baud\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_BAUDRATE_2_S, string_param);
-    EmitMessage("  Serial Channel 2 Speed: " + string_param + " baud\n", src);
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_BRIDGE_PORT_S, string_param);
-    EmitMessage("  Bridge UDP Port: " + string_param + "\n", src);
+    EmitJSON(logger::LoggerConfig.GetConfiguration(secure), src);
 }
 
 /// This pulls from a JSON-format specification all of the parameters required to
@@ -907,9 +798,9 @@ void SerialCommand::ReportConfiguration(CommandSource src)
 
 void SerialCommand::SetupLogger(String const& spec, CommandSource src)
 {
-    if (logger::ConfigJSON::SetConfig(spec)) {
+    if (logger::LoggerConfig.SetConfiguration(spec)) {
         if (src == CommandSource::WirelessPort)
-            ReportConfigurationJSON(src);
+            ReportConfiguration(src);
         else
             EmitMessage("INFO: Accepted configuration from JSON input string.\n", src);
     } else {
@@ -1183,18 +1074,15 @@ void SerialCommand::ReportCatalog(CommandSource src)
 void SerialCommand::ReportWebserverConfig(CommandSource src)
 {
     if (src == CommandSource::SerialPort) {
-        bool enable;
-        String station_delay, station_retries, station_timeout;
-        logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_WEBSERVER_B, enable);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_DELAY_S, station_delay);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_RETRIES_S, station_retries);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_TIMEOUT_S, station_timeout);
+        bool enable = logger::LoggerConfig.IsEnabled(logger::Configuration::WEBSERVER);
+        uint32_t station_delay, station_retries, station_timeout;
+        logger::LoggerConfig.GetWiFiJoinParams(&station_retries, &station_delay, &station_timeout);
         EmitMessage(String("Webserver is ") + (enable ? "on" : "off") +
             " with connection delay " + station_delay +
             ", connection timeout " + station_timeout +
             ", and " + station_retries + " retries.\n", src);
     } else if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src);
+        ReportConfiguration(src);
     } else {
         EmitMessage("ERR: request for unknown CommandSource - who are you?\n", src);
     }
@@ -1243,16 +1131,32 @@ void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
     int delay_position = params.indexOf(' ') + 1;
     int retries_position = params.indexOf(' ', delay_position) + 1;
     int timeout_position = params.indexOf(' ', retries_position) + 1;
-    String station_delay = params.substring(delay_position, retries_position-1);
-    String station_retries = params.substring(retries_position, timeout_position-1);
-    String station_timeout = params.substring(timeout_position);
-    // TODO: Do some range checking on these parameters before accepting them.
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_STATION_DELAY_S, station_delay);
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_STATION_RETRIES_S, station_retries);
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_STATION_TIMEOUT_S, station_timeout);
-    logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_WEBSERVER_B, state);
+
+    String station_delay_str = params.substring(delay_position, retries_position-1);
+    String station_retries_str = params.substring(retries_position, timeout_position-1);
+    String station_timeout_str = params.substring(timeout_position);
+    uint32_t station_delay = station_delay_str.toInt(),
+             station_retries = station_retries_str.toInt(),
+             station_timeout = station_timeout_str.toInt();
+    if (station_delay == 0 || station_retries == 0 || station_timeout == 0) {
+        EmitMessage("ERR: webserver parameters must be non-zero.\n", src);
+        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
+            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        }
+        return;
+    }
+    if (station_delay > 600 || station_retries > 100 || station_timeout > 60) {
+        EmitMessage("ERR: webserver parameters out of range.\n", src);
+        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
+            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        }
+        return;
+    }
+
+    logger::LoggerConfig.SetWiFiJoinParams(station_retries, station_delay, station_timeout);
+    logger::LoggerConfig.Enable(logger::Configuration::WEBSERVER, state);
     if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src);
+        ReportConfiguration(src);
     }
 }
 
@@ -1277,12 +1181,8 @@ void SerialCommand::ReportCurrentStatus(CommandSource src)
 
 void SerialCommand::ReportLabDefaults(CommandSource src)
 {
-    String spec;
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_DEFAULTS_S, spec);
-    EmitJSON(spec, src);
-    if (spec.length() == 0 && src == CommandSource::WirelessPort && m_wifi != nullptr) {
-        m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::UNAVAILABLE);
-    }
+    logger::Configuration spec("labdefaults");
+    EmitJSON(spec.GetConfiguration(), src);
 }
 
 /// Set the JSON-formatted configuration set to use when the user wants to attempt to reset
@@ -1296,15 +1196,26 @@ void SerialCommand::ReportLabDefaults(CommandSource src)
 
 void SerialCommand::SetLabDefaults(String const& spec, CommandSource src)
 {
-    logger::LoggerConfig.SetConfigString(logger::Config::CONFIG_DEFAULTS_S, spec);
-    if (src == CommandSource::SerialPort) {
-        EmitMessage("INFO: set lab defaults.\n", src);
-    } else if (m_wifi != nullptr) {
-        if (!EmitJSON(spec, src)) {
+    logger::Configuration defaults("labdefaults");
+    if (defaults.SetConfiguration(spec)) {
+        if (src == CommandSource::SerialPort) {
+            EmitMessage("INFO: set lab defaults.\n", src);
+        } else if (m_wifi != nullptr) {
+            if (!EmitJSON(spec, src)) {
+                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+                m_wifi->AddMessage("Invalid input JSON string");
+            }
+        }
+    } else {
+        if (src == CommandSource::SerialPort) {
+            EmitMessage("ERR: failed to set lab defaults.\n", src);
+        } else if (m_wifi != nullptr) {
             m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            m_wifi->AddMessage("Invalid input JSON string");
+            m_wifi->AddMessage("Failed to set lab defaults.");
         }
     }
+    // Configuration (or rather the NVMFile base class) automatically persists the changes
+    // on destruction.
 }
 
 /// Reset the configuration of the logger to the previous-stored default configuration.  Note
@@ -1317,23 +1228,17 @@ void SerialCommand::SetLabDefaults(String const& spec, CommandSource src)
 
 void SerialCommand::ResetLabDefaults(CommandSource src)
 {
-    String spec;
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_DEFAULTS_S, spec);
-    if (spec.length() > 0) {
-        logger::ConfigJSON::SetConfig(spec);
+    logger::Configuration defaults("labdefaults");
+    if (defaults.IsValid()) {
+        logger::LoggerConfig.SetConfiguration(defaults);
         if (src == CommandSource::SerialPort) {
             EmitMessage("INFO: lab default configuration reset; you may need to reboot for some changes to take effect.\n", src);
         } else if (m_wifi != nullptr) {
-            if (!EmitJSON(spec, src)) {
-                EmitMessage("Invalid lab defaults JSON", src);
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            } else {
-                EmitMessage("Defaults reset; reboot may be required for some changes to take effect.", src);
-            }
+            EmitJSON(defaults.GetConfiguration(), src);
         }
     } else {
         if (src == CommandSource::SerialPort) {
-            EmitMessage("ERR: no lab default configuration set!\n", src);
+            EmitMessage("ERR: no valid lab default configuration set!\n", src);
         } else if (m_wifi != nullptr) {
             m_wifi->AddMessage("No lab defaults stored on logger to reset to.");
             m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::UNAVAILABLE); // "Service Unavailable"
@@ -1354,9 +1259,8 @@ void SerialCommand::GetAuthorisation(CommandSource src)
         return;
     }
     String token, cert;
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_TOKEN_S, token);
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_UPLOAD_CERT_S, cert);
-    if (token.length() == 0 && cert.length() == 0) {
+    logger::LoggerConfig.GetUploadAuth(&token, &cert);
+    if (token.length() == 0 || token == "NOTSET" || cert.length() == 0 || cert == "NOTSET") {
         if (src == CommandSource::SerialPort) {
             EmitMessage("ERR: no upload authorisation stored on logger to report.\n", src);
         } else {
@@ -1391,25 +1295,11 @@ void SerialCommand::SetAuthorisation(String const& data, CommandSource src)
     }
 
     if (data.startsWith("token")) {
-        if (!logger::LoggerConfig.SetConfigString(logger::Config::CONFIG_UPLOAD_TOKEN_S, data.substring(6))) {
-            if (src == CommandSource::SerialPort) {
-                EmitMessage("ERR: Failed to set upload token.  Probably an internal error.\n", src);
-            } else {
-                EmitMessage("Failed to set upload token.  Probably an internal error.", src);
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            }
-            return;
-        }
+        String token = data.substring(6);
+        logger::LoggerConfig.SetUploadAuth(&token, nullptr);
     } else if (data.startsWith("cert")) {
-         if (!logger::LoggerConfig.SetConfigString(logger::Config::CONFIG_UPLOAD_CERT_S, data.substring(5))) {
-            if (src == CommandSource::SerialPort) {
-                EmitMessage("ERR: Failed to set upload certificate.  Probably an internal error.\n", src);
-            } else {
-                EmitMessage("Failed to set upload certificate.  Probably an internal error.", src);
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            }
-            return;
-        }
+        String cert = data.substring(5);
+        logger::LoggerConfig.SetUploadAuth(nullptr, &cert);
     } else {
         if (src == CommandSource::SerialPort) {
             EmitMessage("ERR: auth command must contain 'token' or 'cert' as first element.\n", src);
@@ -1440,15 +1330,14 @@ void SerialCommand::SnapshotResource(String const& resource, CommandSource src)
     bool rc;
 
     if (resource == "config") {
-        JsonDocument json(logger::ConfigJSON::ExtractConfig());
+        JsonDocument json(logger::LoggerConfig.GetConfiguration());
         String contents;
         serializeJson(json, contents);
         rc = m_logManager->WriteSnapshot("config.jsn", contents, url);
     } else if (resource == "defaults") {
+        logger::Configuration params("labdefaults");
         String defaults;
-        logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_DEFAULTS_S, defaults);
-        if (defaults.isEmpty())
-            defaults = String("{}");
+        serializeJson(params.GetConfiguration(), defaults);
         rc = m_logManager->WriteSnapshot("defaults.jsn", defaults, url);
     } else if (resource == "catalog") {
         JsonDocument files(logger::status::GenerateFilelist(m_logManager));
@@ -1457,12 +1346,11 @@ void SerialCommand::SnapshotResource(String const& resource, CommandSource src)
         rc = m_logManager->WriteSnapshot("catalog.jsn", contents, url);
     } else if (resource == "archive") {
         String contents;
-        JsonDocument json(logger::ConfigJSON::ExtractConfig());
+        JsonDocument json(logger::LoggerConfig.GetConfiguration());
         serializeJson(json, contents);
         m_logManager->WriteSnapshot("config.jsn", contents, url);
-        logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_DEFAULTS_S, contents);
-        if (contents.isEmpty())
-            contents = String("{}");
+        contents.clear(); // Because the JSON serialisation appends ...
+        serializeJson(logger::Configuration("labdefaults").GetConfiguration(), contents);
         m_logManager->WriteSnapshot("defaults.jsn", contents, url);
         json = JsonDocument(logger::status::GenerateFilelist(m_logManager));
         contents.clear(); // Because the JSON serialisation appends ...
@@ -1486,21 +1374,16 @@ void SerialCommand::SnapshotResource(String const& resource, CommandSource src)
 void SerialCommand::ReportUploadConfig(CommandSource src)
 {
     if (src == CommandSource::SerialPort) {
-        bool enable;
+        logger::Configuration::UploadParams params;
         String upload_address, upload_port, upload_timeout, upload_interval, upload_duration;
-        logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_UPLOAD_B, enable);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_SERVER_S, upload_address);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_PORT_S, upload_port);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_TIMEOUT_S, upload_timeout);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_INTERVAL_S, upload_interval);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_DURATION_S, upload_duration);
-        EmitMessage(String("Upload is ") + (enable ? "on" : "off") +
-            " with URL http://" + upload_address + ":" + upload_port +
-            ", connection timeout " + upload_timeout + "s" +
-            ", upload interval " + upload_interval + "s" +
-            ", and upload duration " + upload_duration + "s\n", src);
+        EmitMessage(String("Upload is ") +
+            (logger::LoggerConfig.IsEnabled(logger::Configuration::Enables::UPLOADS) ? "on" : "off") +
+            " with URL " + params.url() +
+            ", connection timeout " + params.timeout + "s" +
+            ", upload interval " + params.interval + "s" +
+            ", and upload duration " + params.duration + "s\n", src);
     } else if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src);
+        ReportConfiguration(src);
     } else {
         EmitMessage("ERR: request from unknown CommandSource - who are you?\n", src);
     }
@@ -1522,7 +1405,7 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
             }
             return;
         }
-        logger::LoggerConfig.SetConfigBinary(logger::Config::ConfigParam::CONFIG_UPLOAD_B, state);
+        logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, state);
         return;
     }
 
@@ -1549,25 +1432,22 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
 
     // We need to check that the components of the specification are valid, although we can't do much
     // about the address.
-    long port_value = port.toInt(),
-         timeout_value = timeout.toInt(), interval_value = interval.toInt(), duration_value = duration.toInt();
+    long port_value = port.toInt();
+    float timeout_value = timeout.toFloat(),
+          interval_value = interval.toFloat(),
+          duration_value = duration.toFloat();
     
-    if (port_value <= 0 || port_value > 65535 || timeout_value <= 0 || interval_value <= 0 || duration_value <= 0) {
+    if (port_value <= 0 || port_value > 65535 || timeout_value <= 0.0 || interval_value <= 0.0 || duration_value <= 0.0) {
         EmitMessage("ERR: malformed upload specification; see syntax for details.\n", src);
         if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
             m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
         }
         return;
     }
-
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_SERVER_S, addr);
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_PORT_S, port);
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_TIMEOUT_S, timeout);
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_INTERVAL_S, interval);
-    logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_UPLOAD_DURATION_S, duration);
-    
+    logger::Configuration::UploadParams upload_params{addr, static_cast<uint16_t>(port_value), timeout_value, interval_value, duration_value};
+    logger::LoggerConfig.SetUploadParams(upload_params);
     if (src == CommandSource::WirelessPort) {
-        ReportConfigurationJSON(src);
+        ReportConfiguration(src);
     }
 }
 
@@ -1763,7 +1643,7 @@ void SerialCommand::Execute(String const& cmd, CommandSource src)
         ReportScalesElement(src);
     } else if (cmd.startsWith("setup")) {
         if (cmd.length() == 5) {
-            ReportConfigurationJSON(src);
+            ReportConfiguration(src);
         } else {
             SetupLogger(cmd.substring(6), src);
         }

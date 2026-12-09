@@ -147,10 +147,8 @@ private:
     void ConfigurePassthrough(String const& command, CommandSource src);
     /// \brief Set up algorithm requests for later post-processing
     void ConfigureAlgRequest(String const& command, CommandSource src);
-    /// \brief Report configuration parameters as a JSON structure
-    void ReportConfigurationJSON(CommandSource src, bool secure = false);
-    /// \brief Report configuration parameters for the logger
-    void ReportConfiguration(CommandSource src);
+    /// \brief Report configuration parameters
+    void ReportConfiguration(CommandSource src, bool secure = false);
     /// \brief Set up all configuration parameters from a JSON string
     void SetupLogger(String const& spec, CommandSource src);
     /// \brief Report algorithms that the logger requests be run on the data

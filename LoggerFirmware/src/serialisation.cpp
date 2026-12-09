@@ -237,27 +237,18 @@ Serialiser::Serialiser(File& file, uint64_t now)
 
     rawProcess(0, version);
 
-    String name, identifier;
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_SHIPNAME_S, name);
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_MODULEID_S, identifier);
-    Serialisable meta(sizeof(uint64_t) + name.length() + identifier.length() + 2*sizeof(uint32_t));
+    String uniqueid, shipname;
+    logger::LoggerConfig.GetIdentity(&uniqueid, &shipname);
+    Serialisable meta(sizeof(uint64_t) + shipname.length() + uniqueid.length() + 2*sizeof(uint32_t));
     meta += now;
-    meta += static_cast<uint32_t>(name.length());
-    meta += name.c_str();
-    meta += static_cast<uint32_t>(identifier.length());
-    meta += identifier.c_str();
+    meta += static_cast<uint32_t>(shipname.length());
+    meta += shipname.c_str();
+    meta += static_cast<uint32_t>(uniqueid.length());
+    meta += uniqueid.c_str();
 
     rawProcess(logger::Manager::PacketIDs::Pkt_Metadata, meta);
 
-    JsonDocument json_setup(logger::ConfigJSON::ExtractConfig(true));
-    String json_str;
-    serializeJson(json_setup, json_str);
-    Serialisable setup(sizeof(uint64_t) + json_str.length() + sizeof(uint32_t));
-    setup += now;
-    setup += static_cast<uint32_t>(json_str.length());
-    setup += json_str.c_str();
-
-    rawProcess(logger::Manager::PacketIDs::Pkt_Setup, setup);
+    logger::LoggerConfig.SerialiseConfiguration(this, now, true);
 }
 
 /// Private method to actually write the buffer to file.  This avoids cross-checks on the payload ID

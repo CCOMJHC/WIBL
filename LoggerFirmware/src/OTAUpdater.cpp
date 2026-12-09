@@ -63,8 +63,7 @@ OTAUpdater::OTAUpdater(void)
     WiFiAdapter *wifi = WiFiAdapterFactory::Create(nullptr);
     Serial.println("Starting WiFi interface ...");
     if (wifi->Startup()) {
-        String ip_address;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_WIFIIP_S, ip_address);
+        String ip_address = logger::LoggerState.GetWiFiAddress();
         Serial.printf("WiFi started up on IP %s\n", ip_address.c_str());
     } else {
         Serial.printf("WiFi startup failed, rebooting.\n");

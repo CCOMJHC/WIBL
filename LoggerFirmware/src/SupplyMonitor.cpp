@@ -40,14 +40,7 @@ namespace logger {
 SupplyMonitor::SupplyMonitor(uint8_t monitor_pin)
 : m_monitorPower(false), m_monitorPin(monitor_pin)
 {
-    if (!logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_POWMON_B, m_monitorPower)) {
-        // Returns false if the key doesn't exist.  This usually means that
-        // it hasn't been set yet, and that means we're still in programming,
-        // or debugging mode.  In that mode, the power monitoring doesn't work
-        // (there's no input power to monitor!), so we turn monitoring off.
-        m_monitorPower = false;
-    }
-    if (m_monitorPower) {
+    if (logger::LoggerConfig.IsEnabled(logger::Configuration::POWER)) {
         pinMode(m_monitorPin, INPUT);
         EmergencyPower();
         Serial.printf("DBG: monitor voltage level = %.2f V\n", logger::Metrics.SupplyVoltage());

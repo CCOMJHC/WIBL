@@ -29,8 +29,6 @@
 #ifndef __POINT_BRIDGE_H__
 #define __POINT_BRIDGE_H__
 
-#include <stdint.h>
-#include "Arduino.h"
 #include "AsyncUDP.h"
 
 namespace nmea {

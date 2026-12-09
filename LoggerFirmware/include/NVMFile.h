@@ -85,6 +85,7 @@ protected:
     bool Set(JsonDocument& doc);
     /// @brief Replace the contents of the objects with a minified JSON representation
     bool Set(String const& doc);
+    String const& Get(void) const { return m_contents; }
     /// @brief Check whether the internal representation of the object is empty
     bool Empty(void) { return m_contents.length() <= 2; }
     /// @brief Remove the contents of the object
@@ -96,6 +97,9 @@ private:
     String  m_backingStore; ///< Name of the file in the NVM to use for the object
     String  m_contents;     ///< Minified string representation of the object
     bool    m_changed;      ///< Flag: true if the contents have been changed since reading
+
+    virtual String json_representation(bool indented) const;
+    virtual JsonDocument get_contents(void) const;
 };
 
 /// \class MetadataStore

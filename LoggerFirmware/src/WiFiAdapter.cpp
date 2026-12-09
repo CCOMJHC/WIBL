@@ -95,19 +95,16 @@ public:
         setContentLength(CONTENT_LENGTH_UNKNOWN);
 
         // OK, so there's something to send, so we can build the headers then stream
-        String headers, module_id;
-        if (logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_MODULEID_S, module_id)) {
-            if (module_id.startsWith("TNODEID")) {
-                // This is the default configuration, if the user hasn't configured the module yet, but
-                // we don't want to pass it back as the filename, so ...
-                module_id = String("wibl-logs.tgz");
-            } else {
-                module_id += ".tgz";
-            }
+        String headers, uniqueid;
+        logger::LoggerConfig.GetIdentity(&uniqueid, nullptr);
+        if (uniqueid.startsWith("TNODEID")) {
+            // This is the default configuration, if the user hasn't configured the module yet, but
+            // we don't want to pass it back as the filename, so ...
+            uniqueid = String("wibl-logs.tgz");
         } else {
-            module_id = String("wibl-logs.tgz");
+            uniqueid += ".tgz";
         }
-        sendHeader("Content-Disposition", String("attachment; filename=\"") + module_id + "\"");
+        sendHeader("Content-Disposition", String("attachment; filename=\"") + uniqueid + "\"");
         _prepareHeader(headers, 200, "application/tar+gzip", CONTENT_LENGTH_UNKNOWN);
         _currentClient.write(headers.c_str(), headers.length());
 
@@ -127,9 +124,8 @@ public:
     ConnectionStateMachine(bool verbose = false)
     : m_verbose(verbose)
     {
-        String boot_status;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, boot_status);
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_BOOTSTATUS_S, boot_status);
+        String boot_status = logger::LoggerState.GetWiFiStatus(logger::RunningState::CURRENT);
+        logger::LoggerState.SetWiFiStatus(logger::RunningState::AT_BOOT, boot_status);
         if (m_verbose) {
             Serial.printf("DBG: starting ConnectionStateMachine; boot status is %s\n", boot_status.c_str());
         }
@@ -148,7 +144,7 @@ public:
         } else {
             status = "Station-Stopped";
         }
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, status);
+        logger::LoggerState.SetWiFiStatus(logger::RunningState::CURRENT, status);
     }
 
     bool Verbose(void) { return m_verbose; }
@@ -158,10 +154,10 @@ public:
     {
         if (WiFiAdapter::GetWirelessMode() == WiFiAdapter::WirelessMode::ADAPTER_SOFTAP) {
             m_currentState = AP_MODE;
-            logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, "AP-Enabled");
+            logger::LoggerState.SetWiFiStatus(logger::RunningState::CURRENT, "AP-Enabled");
             apSetup();
         } else {
-            logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, "Station-Enabled,Connecting");
+            logger::LoggerState.SetWiFiStatus(logger::RunningState::CURRENT, "Station-Enabled");
             m_currentState = STATION_CONNECTING;
             if (attemptStationJoin())
                 m_currentState = STATION_CONNECTED;
@@ -197,7 +193,7 @@ public:
                             Serial.print("DBG: station still not connected.\n");
                         if ((now - m_lastConnectAttempt) > m_connectDelay) {
                             m_currentState = STATION_RETRY;
-                            LoggerConfig.SetConfigString(Config::CONFIG_WS_STATUS_S, "Station-Enabled,Connect-Timeout-Retrying");
+                            LoggerState.SetWiFiStatus(RunningState::CURRENT, "Station-Enabled,Connect-Timeout-Retrying");
                             if (m_verbose)
                                 Serial.printf("DBG: join attempt timed out since last attempt was %d (%d ago)\n", m_lastConnectAttempt, now - m_lastConnectAttempt);
                         }
@@ -230,7 +226,7 @@ public:
                 // that the network isn't there, or there's a problem with the password
                 // etc. -- so we revert to AP mode.
                 WiFiAdapter::SetWirelessMode(WiFiAdapter::WirelessMode::ADAPTER_SOFTAP);
-                logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, "AP-Enabled,Station-Join-Failed");
+                logger::LoggerState.SetWiFiStatus(logger::RunningState::CURRENT, "AP-Enabled,Station-Join-Failed");
                 if (m_verbose)
                     Serial.print("DBG: set status to Station-Join-Failed, rebooting to AP safe mode.\n");
                 ESP.restart();
@@ -238,7 +234,7 @@ public:
             case STATION_CONNECTED:
                 // The system (finally?) connected, so we update status, and then go into
                 // connection checking mode.
-                logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, "Station-Enabled,Connected");
+                logger::LoggerState.SetWiFiStatus(logger::RunningState::CURRENT, "Station-Enabled,Connected");
                 m_currentState = CONNECTION_CHECK;
                 if (m_verbose) {
                     Serial.print("DBG: station connected to network, setting state to Connected.\n");
@@ -256,7 +252,7 @@ public:
                         if (m_verbose) {
                             Serial.print("DBG: station disconnected, so switching back to retry.\n");
                         }
-                        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, "Station-Enabled,Disconnected-Retrying");
+                        logger::LoggerState.SetWiFiStatus(logger::RunningState::CURRENT, "Station-Enabled,Disconnected-Retrying");
                         m_currentState = STATION_RETRY;
                     }
                 }
@@ -285,28 +281,27 @@ private:
     void apSetup(void)
     {
         String ssid, password;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_AP_SSID_S, ssid);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_AP_PASSWD_S, password);
+        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::ACCESSPOINT, &ssid, &password);
         // On first bring-up, the SSID and password are not going to be set; this ensures that when the
         // logger first boots, the WIFi comes up with known SSID and password.
         if (ssid.length() == 0) ssid = "wibl-config";
-        if (ssid.length() == 0) password = "wibl-config-password";
+        if (password.length() == 0) password = "wibl-config-password";
         WiFi.softAPenableIPv6();
         WiFi.softAP(ssid.c_str(), password.c_str());
         WiFi.setSleep(false);
         IPAddress server_address = WiFi.softAPIP();
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WIFIIP_S, server_address.toString());
+        logger::LoggerState.SetWiFiAddress(server_address.toString());
         if (m_verbose) {
-            Serial.printf("DBG: started AP mode on %s:%s with IP %s and hostname |%s|.\n", ssid.c_str(), password.c_str(), server_address.toString().c_str(), WiFi.softAPgetHostname());
+            Serial.printf("DBG: started AP mode on %s:%s with IP %s and hostname |%s|.\n",
+                ssid.c_str(), password.c_str(), server_address.toString().c_str(),
+                WiFi.softAPgetHostname());
         }
         startMDNSResponder();
     }
 
     void startMDNSResponder(void)
     {
-        String logger_name;
-        logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_MDNS_NAME_S, logger_name);
-        if (!MDNS.begin(logger_name)) {
+        if (!MDNS.begin(logger::LoggerConfig.GetMDNSName())) {
             Serial.print("ERR: failed to start mDNS responder ... you'll have to find the IP on your own!");
         }
     }
@@ -314,8 +309,7 @@ private:
     bool attemptStationJoin(void)
     {
         String ssid, password;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_SSID_S, ssid);
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_PASSWD_S, password);
+        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::STATION, &ssid, &password);
         // Note: we do not attempt to set a default SSID and password here --- if we're joining another network as
         // a station, there's no way to guess these.  We have to have at least an SSID, but the password could be
         // empty (for an unsecured network).
@@ -336,7 +330,7 @@ private:
     {
         IPAddress server_address = WiFi.localIP();
         WiFi.setSleep(false);
-        logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WIFIIP_S, server_address.toString());
+        logger::LoggerState.SetWiFiAddress(server_address.toString());
         if (m_verbose) {
             Serial.printf("DBG: completing station join at IP %s, hostname reported as |%s|\n", server_address.toString().c_str(), WiFi.getHostname());
         }
@@ -355,23 +349,23 @@ private:
 
     int maximumReties(void)
     {
-        String val;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_RETRIES_S, val);
-        return val.toInt();
+        uint32_t retries;
+        logger::LoggerConfig.GetWiFiJoinParams(&retries, nullptr, nullptr);
+        return retries;
     }
 
     int retryDelay(void)
     {
-        String val;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_DELAY_S, val);
-        return val.toInt() * 1000;
+        uint32_t delay;
+        logger::LoggerConfig.GetWiFiJoinParams(nullptr, &delay, nullptr);
+        return delay * 1000;
     }
 
     int connectionDelay(void)
     {
-        String val;
-        logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_STATION_TIMEOUT_S, val);
-        return val.toInt() * 1000;
+        uint32_t timeout;
+        logger::LoggerConfig.GetWiFiJoinParams(nullptr, nullptr, &timeout);
+        return timeout * 1000;
     }
 };
 
@@ -868,17 +862,16 @@ bool WiFiAdapter::TransmitMessages(void) { return transmitMessages(); }
 /// \param mode WirelessMode for the adapter on startup
 void WiFiAdapter::SetWirelessMode(WirelessMode mode)
 {
-    String value;
-    if (mode == WirelessMode::ADAPTER_STATION) {
-        value = "Station";
-    } else if (mode == WirelessMode::ADAPTER_SOFTAP) {
-        value = "AP";
-    } else {
-        Serial.println("ERR: unknown wireless adapater mode.");
-        return;
-    }
-    if (!logger::LoggerConfig.SetConfigString(logger::Config::ConfigParam::CONFIG_WIFIMODE_S, value)) {
-        Serial.println("ERR: failed to set WiFi adapater mode on module.");
+    switch (mode) {
+        case WirelessMode::ADAPTER_STATION:
+            logger::LoggerConfig.SetWiFiMode(logger::Configuration::STATION);
+            break;
+        case WirelessMode::ADAPTER_SOFTAP:
+            logger::LoggerConfig.SetWiFiMode(logger::Configuration::ACCESSPOINT);
+            break;
+        default:
+            Serial.println("ERR: unknown wireless adapater mode.");
+            break;
     }
 }
 
@@ -887,17 +880,20 @@ void WiFiAdapter::SetWirelessMode(WirelessMode mode)
 /// \return WirelessMode enum value, using AP as the default
 WiFiAdapter::WirelessMode WiFiAdapter::GetWirelessMode(void)
 {
-    String          value;
     WirelessMode    rc;
-    
-    if (!logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_WIFIMODE_S, value)) {
-        Serial.println("ERR: failed to get WiFi adapter mode on module.");
-        value = "UNKNOWN";
+
+    switch (logger::LoggerConfig.GetWiFiMode()) {
+        case logger::Configuration::STATION:
+            rc = WirelessMode::ADAPTER_STATION;
+            break;
+        case logger::Configuration::ACCESSPOINT:
+            rc = WirelessMode::ADAPTER_SOFTAP;
+            break;
+        default:
+            Serial.println("ERR: unknown wireless adapater mode; defaulting to ACCESSPOINT.");
+            rc = WirelessMode::ADAPTER_SOFTAP;
+            break;
     }
-    if (value == "Station")
-        rc = WirelessMode::ADAPTER_STATION;
-    else
-        rc = WirelessMode::ADAPTER_SOFTAP;
     return rc;
 }
 

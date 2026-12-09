@@ -127,11 +127,22 @@ size_t NVMFile::EndTransaction(JsonDocument& source)
 
 String NVMFile::JSONRepresentation(bool indented) const
 {
-    String rtn;
-    if (!Valid()) return rtn;
+    if (!Valid()) return String();
+    return json_representation(indented);
+}
 
-    //Serial.printf("DBG: making JSON representation for NVM contents |%s| from |%s|\n",
-    //   m_contents.c_str(), m_backingStore.c_str());
+/// @brief Generate a string representation of the underlying object, optionally indented
+///
+/// This code is a private virtual method so that sub-classes can change the behaviour of the generation
+/// (e.g., to remove private fields from the JSON output as required).  The default version, here, just
+/// returns the entire JSON version of the document, with indentation if required.
+///
+/// @param indented True if the output should be indended and prettified.
+/// @return The string representation of the JSON object
+String NVMFile::json_representation(bool indented) const
+{
+    String rtn;
+
     if (indented) {
         // Since the contents string is minified, we need to deserialise, and then re-serialise ...
         JsonDocument doc(logger::status::GenerateJSON(m_contents));
@@ -149,6 +160,19 @@ String NVMFile::JSONRepresentation(bool indented) const
 /// @param dest Document into which to generate contents
 
 JsonDocument NVMFile::GetContents(void) const
+{
+    return get_contents();
+}
+
+/// @brief Generate a JsonDocument representation of the underlying object
+///
+/// This code is a private virtual method so that sub-classes can change the behaviour of the generation
+/// (e.g., to remove private fields from the JSON output as required).  The default version, here, just
+/// returns the entire JSON version of the document.
+///
+/// @param  None
+/// @return The JsonDocument containing the object's contents
+JsonDocument NVMFile::get_contents(void) const
 {
     return logger::status::GenerateJSON(m_contents);
 }

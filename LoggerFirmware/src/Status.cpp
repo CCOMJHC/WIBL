@@ -101,11 +101,12 @@ JsonDocument CurrentStatus(logger::Manager *m)
     status["supply"] = logger::Metrics.SupplyVoltage();
     status["cycle"] = logger::Metrics.CycleRate();
 
-    String server_status, boot_status;
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_WS_STATUS_S, server_status);
-    logger::LoggerConfig.GetConfigString(logger::Config::CONFIG_WS_BOOTSTATUS_S, boot_status);
+    String server_status = logger::LoggerState.GetWiFiStatus(logger::RunningState::CURRENT),
+           boot_status = logger::LoggerState.GetWiFiStatus(logger::RunningState::AT_BOOT),
+           address = logger::LoggerState.GetWiFiAddress();
     status["webserver"]["current"] = server_status;
     status["webserver"]["boot"] = boot_status;
+    status["webserver"]["address"] = address;
 
     status["data"] = lkg;
 

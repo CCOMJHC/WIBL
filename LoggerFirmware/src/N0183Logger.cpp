@@ -605,33 +605,14 @@ Logger::Logger(logger::Manager *output, N1KTimeSource *timeref)
         used_tx2_pin = 15;
     }
 #endif
-    Serial1.begin(retrieveBaudRate(logger::Config::ConfigParam::CONFIG_BAUDRATE_1_S), SERIAL_8N1, rx1_pin, used_tx1_pin);
-    Serial2.begin(retrieveBaudRate(logger::Config::ConfigParam::CONFIG_BAUDRATE_2_S), SERIAL_8N1, rx2_pin, used_tx2_pin);
+    Serial1.begin(logger::LoggerConfig.GetBaudRate(logger::Configuration::PORT1), SERIAL_8N1, rx1_pin, used_tx1_pin);
+    Serial2.begin(logger::LoggerConfig.GetBaudRate(logger::Configuration::PORT2), SERIAL_8N1, rx2_pin, used_tx2_pin);
 #elif defined(__SAM3X8E__)
-    Serial1.begin(retrieveBaudRate(logger::Config::ConfigParam::CONFIG_BAUDRATE_1_S));
-    Serial2.begin(retrieveBaudRate(logger::Config::ConfigParam::CONFIG_BAUDRATE_2_S));
+    Serial1.begin(logger::LoggerConfig.GetBaudRate(logger::Configuration::PORT1));
+    Serial2.begin(logger::LoggerConfig.GetBaudRate(logger::Configuration::PORT2));
 #endif
 
     retrieveIDFilter();
-}
-
-/// Retrieve from NVM the baud rate parameters configured for the logger by the user
-/// interface.
-///
-/// \param channel  Indicator of which channel to retrieve (CONFIG_BAUDRATE_1_S, CONFIG_BAUDRATE_2_S)
-/// \return Baud rate for the indicated channel
-
-uint32_t Logger::retrieveBaudRate(logger::Config::ConfigParam channel)
-{
-    String baud_rate_str;
-    uint32_t baud_rate;
-    logger::LoggerConfig.GetConfigString(channel, baud_rate_str);
-    if (baud_rate_str.isEmpty()) {
-        baud_rate = 4800;
-    } else {
-        baud_rate = static_cast<uint32_t>(baud_rate_str.toInt());
-    }
-    return baud_rate;
 }
 
 /// Pick up the list of known NMEA0183 message IDs that should be accepted by the logger

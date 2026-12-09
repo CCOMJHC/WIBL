@@ -39,14 +39,7 @@ PointBridge::PointBridge(void)
 : m_verbose(false)
 {
     m_bridge = new AsyncUDP();
-    String port;
-    uint16_t port_number;
-    logger::LoggerConfig.GetConfigString(logger::Config::ConfigParam::CONFIG_BRIDGE_PORT_S, port);
-    if (port.isEmpty()) {
-        port_number = 40181;
-    } else {
-        port_number = port.toInt();
-    }
+    uint16_t port_number = logger::LoggerConfig.GetBridgePort();
     if (m_bridge->listen(IP_ADDR_BROADCAST, port_number)) {
         Serial.println("INFO: UDP bridge connected.");
         m_bridge->onPacket(std::bind(&PointBridge::HandlePacket, this, std::placeholders::_1));

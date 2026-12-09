@@ -112,7 +112,7 @@ void setup()
     Serial.printf("DBG: After LED start and configuration, free heap = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
 
     Serial.println("Checking for stable configuration ...");
-    if (!logger::ConfigJSON::SetStableConfig()) {
+    if (!logger::LoggerConfig.IsValid()) {
         Serial.println("ERR: Failed to set stable configuration ... halting.");
         LEDs->SetStatus(StatusLED::Status::sFATAL_ERROR);
         while (1) {
@@ -121,7 +121,7 @@ void setup()
         }
     } else {
         Serial.println("INFO: Configuration is now:");
-        JsonDocument config(logger::ConfigJSON::ExtractConfig(true));
+        JsonDocument config(logger::LoggerConfig.GetConfiguration(true));
         String config_str;
         serializeJsonPretty(config, config_str);
         Serial.println(config_str);
@@ -150,11 +150,10 @@ void setup()
 
     // Pull out configuration options early so we can work out whether to start the time-reference objects
     // before making the log manager.
-    bool start_nmea_2000, start_nmea_0183, start_motion_sensor, start_gnss_sensor;
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_NMEA2000_B, start_nmea_2000);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_NMEA0183_B, start_nmea_0183);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_MOTION_B, start_motion_sensor);
-    logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_GNSS_B, start_gnss_sensor);
+    bool start_nmea_2000 = logger::LoggerConfig.IsEnabled(logger::Configuration::NMEA2000),
+         start_nmea_0183 = logger::LoggerConfig.IsEnabled(logger::Configuration::NMEA0183),
+         start_motion_sensor = logger::LoggerConfig.IsEnabled(logger::Configuration::IMU),
+         start_gnss_sensor = logger::LoggerConfig.IsEnabled(logger::Configuration::GNSS);
 
     // Note that we make raw pointers here, but then transfer responsibility to the Timestamper object
     // for their management.  They're also shared with the specific logger (so the time references can

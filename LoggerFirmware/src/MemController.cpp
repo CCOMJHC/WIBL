@@ -34,7 +34,6 @@
 #include "SPI.h"
 #include "SD_MMC.h"
 #include "Configuration.h"
-#include "eMMCController.h"
 
 namespace mem {
 
@@ -123,26 +122,14 @@ public:
     /// \brief Default constructor
     MMCController(void)
     {
-#ifdef BUILD_NEMO30
-        m_eMMCController = new nemo30::eMMCController();
-        m_eMMCController->setModuleStatus(true); // Enable CMD line to module
-        m_eMMCController->resetModule();
-#endif
     }
 
     /// \brief Default destructor
     ~MMCController(void)
     {
-#ifdef BUILD_NEMO30
-        delete m_eMMCController;
-#endif
     }
 
 private:
-#ifdef BUILD_NEMO30
-    nemo30::eMMCController  *m_eMMCController;  ///< Pointer to the eMMC module's hardware interface
-#endif
-
     /// \brief Start up the SD/MMC interface
     ///
     /// This starts the interface, bringing the storage online
@@ -179,25 +166,21 @@ private:
 
 /// All WIBL-based loggers have to provide some large-scale storage for the logged data, but the particular
 /// interface on which that storage is provided can change.  This provides a mechanism to abstact away the
-/// details of the interfacing by providing a uniform MemController pointer to use for control.
+/// details of the interfacing by providing a uniform MemController pointer to use for control.  Note that
+/// for the time being, this automatically chooses the SD/MMC interface over the SPI interface, since
+/// all modern WIBL boards use this unless the PROTOTYPE_LOGGER flag is set during compile.
 ///
 /// \return Pointer to the appropriate MemController sub-class to use for the current hardware.
 
 MemController *MemControllerFactory::Create(void)
 {
-    bool use_sdio;
+    bool use_sdio = true;
     MemController *rc = nullptr;
 
-    if (!logger::LoggerConfig.GetConfigBinary(logger::Config::ConfigParam::CONFIG_SDMMC_B, use_sdio)) {
 #ifdef PROTOTYPE_LOGGER
-        Serial.println("ERR: prototype logger, setting VSPI SD interface.");
-        use_sdio = false;
-#else
-        Serial.println("ERR: memory module interface not recognised!  Using SDIO.");
-        use_sdio = true;
+    use_sdio = false;
 #endif
-    }
-    use_sdio = true;
+
     if (use_sdio) {
         Serial.println("Starting SD/MMC interface.");
         rc = new MMCController();

@@ -209,8 +209,6 @@ private:
     MessageAssembler    m_channel[ChannelCount];  ///< Message handler for two channels
     std::set<String>    m_filter;                 ///< Set of NMEA0183 IDs to accept
 
-    /// \brief Find the configured baud rate for the given channel
-    uint32_t retrieveBaudRate(logger::Config::ConfigParam channel);
     /// \brief Pull the configured specification of which NMEA messages are allowed to be logged back into memory
     void retrieveIDFilter(void);
     /// \brief Determine whether the given sentence should be logged
