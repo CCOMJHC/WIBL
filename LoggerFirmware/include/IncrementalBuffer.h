@@ -49,10 +49,41 @@ public:
         Reset();
     }
 
-    /// \brief Default destructor
-    ~IncBuffer(void)
+    /// \brief Copy constructor
+    /// 
+    /// Since IncBuffer owns heap memory, it needs a copy constructor
+    IncBuffer(IncBuffer const& other)
+    : m_bufferLength(other.m_bufferLength),
+      m_sentence(new char[other.m_bufferLength]),
+      m_insertPoint(other.m_insertPoint)
     {
-        delete m_sentence;
+        memcpy(m_sentence, other.m_sentence, m_bufferLength);
+    }
+
+    /// \brief Copy assignment operator
+    /// 
+    /// Since IncBuffer owns heap memory, it needs a copy assignment constructor
+    IncBuffer& operator=(IncBuffer const& other)
+    {
+        if (this != &other) {
+            char *new_sentence = new char[other.m_bufferLength];
+            memcpy(new_sentence, other.m_sentence, other.m_bufferLength);
+
+            delete [] m_sentence;
+
+            m_sentence = new_sentence;
+            m_bufferLength = other.m_bufferLength;
+            m_insertPoint = other.m_insertPoint;
+        }
+        return *this;
+    }
+
+    /// \brief Default destructor
+    ///
+    /// This should be virtual so that it is not called when subclass destructors are called.
+    virtual ~IncBuffer(void)
+    {
+        delete [] m_sentence;
     }
     
     /// \brief Add a new character into the buffer, with length management
@@ -105,7 +136,7 @@ public:
 
     void ResetLength(uint32_t max_len)
     {
-        delete m_sentence;
+        delete [] m_sentence;
         m_sentence = new char[max_len];
         m_bufferLength = max_len;
         Reset();
