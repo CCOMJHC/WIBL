@@ -1450,7 +1450,12 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
         }
         return;
     }
-    logger::Configuration::UploadParams upload_params{addr, static_cast<uint16_t>(port_value), timeout_value, interval_value, duration_value};
+    logger::Configuration::UploadParams upload_params{
+        addr, static_cast<uint16_t>(port_value),
+        interval_value,
+        duration_value,
+        timeout_value
+    };
     logger::LoggerConfig.SetUploadParams(upload_params);
     if (src == CommandSource::WirelessPort) {
         ReportConfiguration(src);
