@@ -301,7 +301,7 @@ build.
 
 > IMPORTANT: The system can take upwards of 15 to 25 minutes to fully build or destroy.
 
-Once Terraform successfully creates all AWS resources, you will see a series of outputs:
+Once Terraform successfully creates all AWS resources, you will see a series of outputs from `build.sh`:
 ```shell
 ...
 ...
@@ -330,7 +330,15 @@ See the "Configuring and testing UploadServer" section of the UploadServer
 processing deployment and verify that everything is working as expected.
 
 ### Updating an exising system
-To update an existing system, simply run `build.sh` again. You may get an error such as the following:
+To update an existing system without rebuilding and re-deploying the UploadServer (for example to update the 
+`upload_server_ssh_cidr_block` variable in `terraform.tfvars`), simply run the `update.sh` script. This is the
+preferred way of updating an existing system, unless you know that you need to update your UploadServer, which case
+you can re-run `build.sh`.
+
+> Note: You must backup your logger database, located at `/usr/local/wibl/upload-server/db/loggers.db`, before 
+> re-running `build.sh`, otherwise, it will be replaced when the new upload server is deployed.
+
+When running `update.sh`/`build.sh` to update your deployment, you may get an error such as the following:
 ```
 ╷
 │ Error: Provider produced inconsistent result after apply
@@ -350,15 +358,21 @@ To update an existing system, simply run `build.sh` again. You may get an error 
 ╵
 ```
 
-If you get this error, try re-running `build.sh` again.
+If you get this error, try re-running `update.sh`/`build.sh` again.
 
-If the changes you made were to `wibl-manager` or `wibl-frontend` ECS services, you will need to "Force new deployment"
-under the "Update service" button in the ECS service console entry (either `wibl-manager-ecs-svc` or 
-`wibl-frontend-ecs-svc`).
+> Note: If the changes you made were to `wibl-manager` or `wibl-frontend` ECS services, you will need to "Force new 
+> deployment" under the "Update service" button in the ECS service console entry (either `wibl-manager-ecs-svc` or
+> `wibl-frontend-ecs-svc`).
 
+#### Updating UploadServer
+To update an UploadServer binary in place, simply run the 
+[update-upload-server.sh](update-upload-server.sh) script.
 
 ### How To Tear Down The System
-#### WARNING: This script destroys ALL resources, meaning all data put into the system will be unrecoverable.
+
+> WARNING: This script destroys ALL resources, meaning all data put into 
+> the system will be unrecoverable.
+
 To destroy the resources in the cloud, including all AWS and docker resources, run the `destroy.sh` script. 
 The following resources tend to take longer to destroy than their counter-parts. 
 - module.configure-manager-ecs.aws_internet_gateway.ig_public
