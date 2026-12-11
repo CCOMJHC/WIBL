@@ -18,22 +18,27 @@
 # it's effectively public domain, or at least open source, but have no evidence to that effect.
 
 OUT_DIR="certs"
-CA_IP_CN="localhost"
-SERVER_IP_CN="localhost"
+SERVER_IP="MY_IP"
+SERVER_DNS="MY_DNS"
 CLIENT_HOSTNAME="wibl-logger"
+VALID_TIME_START="19700101000000Z"
+VALID_TIME_END="20370101000000Z"
 
-SUBJECT_CA="/C=US/ST=NewHampshire/L=Durham/O=CCOM-JHC/OU=CA/CN=$CA_IP_CN"
-SUBJECT_SERVER="/C=US/ST=NewHampshire/L=Durham/O=CCOM-JHC/OU=Server/CN=$SERVER_IP_CN"
-SUBJECT_CLIENT="/C=US/ST=NewHampshire/L=Durham/O=CCOM-JHC/OU=Client/CN=$CLIENT_HOSTNAME"
+SUBJECT_CA="/C=US/ST=NewHampshire/L=Durham/O=CCOM-JHC/OU=CA/CN=WIBL UploadServer CA"
+SUBJECT_SERVER="/C=US/ST=NewHampshire/L=Durham/O=CCOM-JHC/OU=Server/CN=${SERVER_DNS}"
+SUBJECT_CLIENT="/C=US/ST=NewHampshire/L=Durham/O=CCOM-JHC/OU=Client/CN=${CLIENT_HOSTNAME}"
 
-SAN="subjectAltName=DNS:localhost,IP:127.0.0.1"
+SAN="subjectAltName=DNS:${SERVER_DNS},IP:${SERVER_IP}"
 
 mkdir -p ${OUT_DIR}
 
 function generate_CA () {
    echo "$SUBJECT_CA"
-   openssl req -x509 -nodes -sha256 -newkey rsa:2048 -subj "$SUBJECT_CA"  -days 365 \
-      -addext $SAN \
+   openssl req -x509 -nodes -sha256 -newkey rsa:2048 -subj "$SUBJECT_CA" \
+      -not_before "$VALID_TIME_START" -not_after "$VALID_TIME_END" \
+      -addext "basicConstraints = critical, CA:TRUE" \
+      -addext "keyUsage = critical, keyCertSign, cRLSign" \
+      -addext "subjectKeyIdentifier = hash" \
       -keyout "${OUT_DIR}/ca.key" -out "${OUT_DIR}/ca.crt"
 }
 
@@ -41,8 +46,14 @@ function generate_server () {
    echo "$SUBJECT_SERVER"
    openssl req -nodes -sha256 -new -subj "$SUBJECT_SERVER" \
       -addext $SAN \
+      -addext "basicConstraints = critical, CA:FALSE" \
+      -addext "keyUsage = critical, digitalSignature, keyEncipherment" \
+      -addext "extendedKeyUsage = serverAuth" \
       -keyout "${OUT_DIR}/server.key" -out "${OUT_DIR}/server.csr"
-   openssl x509 -req -copy_extensions copy -sha256 -in "${OUT_DIR}/server.csr" -CA "${OUT_DIR}/ca.crt" -CAkey "${OUT_DIR}/ca.key" -CAcreateserial -out "${OUT_DIR}/server.crt" -days 365
+   openssl x509 -req -copy_extensions copy -sha256 \
+      -in "${OUT_DIR}/server.csr" -CA "${OUT_DIR}/ca.crt" -CAkey "${OUT_DIR}/ca.key" \
+      -CAcreateserial -out "${OUT_DIR}/server.crt" \
+      -not_before "$VALID_TIME_START" -not_after "$VALID_TIME_END"
 }
 
 function generate_client () {
@@ -50,7 +61,9 @@ function generate_client () {
    openssl req -new -nodes -sha256 -subj "$SUBJECT_CLIENT" \
       -addext $SAN \
       -out "${OUT_DIR}/client.csr" -keyout "${OUT_DIR}/client.key"
-   openssl x509 -req -sha256 -in "${OUT_DIR}/client.csr" -CA "${OUT_DIR}/ca.crt" -CAkey "${OUT_DIR}/ca.key" -CAcreateserial -out "${OUT_DIR}/client.crt" -days 365
+   openssl x509 -req -sha256 -in "${OUT_DIR}/client.csr" -CA "${OUT_DIR}/ca.crt" -CAkey "${OUT_DIR}/ca.key" \
+      -CAcreateserial -out "${OUT_DIR}/client.crt" \
+      -not_before "$VALID_TIME_START" -not_after "$VALID_TIME_END"
 }
 
 generate_CA

@@ -15,7 +15,7 @@ UPLOAD_SERVER_CA_CRT=$(terraform -chdir=${TF_HOME} output -raw upload_server_ca_
 
 echo "Using UPLOAD_SERVER_PUBLIC_IP: ${UPLOAD_SERVER_PUBLIC_IP}..."
 
-curl -v --http1.1 \
+curl -v --http1.1 --tlsv1.2 --tls-max 1.2 \
 	-u ${LOGGER}:${PASSWORD} \
 	--cacert ${UPLOAD_SERVER_CA_CRT} --fail-with-body "https://${UPLOAD_SERVER_PUBLIC_IP}/update" \
 	-H 'accept: application/json' \
