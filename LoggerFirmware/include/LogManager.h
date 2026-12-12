@@ -135,6 +135,10 @@ public:
     {
         return m_timestamper->Timestamp(now, source);
     }
+    inline bool Timestamp(uint64_t& elapsed, String& timestamp, String& datetime, String& source) const
+    {
+        return m_timestamper->Timestamp(elapsed, timestamp, datetime, source);
+    }
     inline bool TranslateElapsed(uint64_t const elapsed_count,
         timing::TimePoint& now, timing::SourcePriority& source) const
     {

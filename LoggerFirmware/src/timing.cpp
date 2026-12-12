@@ -95,6 +95,42 @@ bool Timestamper::Translate(uint64_t const elapsed, TimePoint& now, SourcePriori
     return false;
 }
 
+bool Timestamper::Timestamp(uint64_t& elapsed_count, String& unix_timestamp, String& datetime_msg, String& source_msg)
+{
+    
+    TimePoint now;
+    SourcePriority source;
+
+    elapsed_count = GetElapsed();
+    if (!Translate(elapsed_count, now, source)) {
+        return false;
+    }
+
+    char timestamp[128], datetime[32];
+    snprintf(timestamp, 128, "%lld.%06ld", now.second, now.microsecond);
+    unix_timestamp = timestamp;
+
+    auto pos = strftime(datetime, 32, "%Y-%m-%d/%H:%M:%S.", std::gmtime(&now.second));
+    snprintf(datetime + pos, 32 - pos, "%06ld", now.microsecond);
+    datetime_msg = datetime;
+
+    switch (source) {
+        case TIMING_REFERENCE:
+            source_msg = String("GNSS/1PPS");
+            break;
+        case TIMING_HIGH:
+            source_msg = String("NMEA2000/SystemTime-GNSS");
+            break;
+        case TIMING_LOW:
+            source_msg = String("NMEA0183/ZDA-RMC");
+            break;
+        default:
+            source_msg = String("Not Recognised.");
+            break;
+    }
+    return true;
+}
+
 void Timestamper::update_timeofday(void)
 {
     TimePoint now;

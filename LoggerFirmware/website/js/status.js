@@ -192,6 +192,8 @@ function updateStatus(tablePrefix) {
         let stats = document.getElementById(statsTable);
         stats.replaceChildren(assembleSummaryHeader("Status"));
         stats.appendChild(assembleSummaryRow("Elapsed Time", translateTime(data.elapsed)));
+        stats.appendChild(assembleSummaryRow("UTC Time", data.timeref.datetime));
+        stats.appendChild(assembleSummaryRow("UTC Source", data.timeref.source));
         stats.appendChild(assembleSummaryRow("Supply Voltage", roundVoltage(data.supply)));
         stats.appendChild(assembleSummaryRow("Run-loop Cycle", roundCycle(data.cycle)));
         stats.appendChild(assembleSummaryRow("Webserver Status Current", data.webserver.current));

@@ -96,8 +96,19 @@ JsonDocument CurrentStatus(logger::Manager *m)
     status["version"]["gnss"] = gnss::Logger::SoftwareVersion();
     status["version"]["serialiser"] = Serialiser::SoftwareVersion();
 
-    status["elapsed"] = m->GetElapsedTime();
-    
+    uint64_t elapsed_count;
+    String timestamp, datetime, source;
+    if (!m->Timestamp(elapsed_count, timestamp, datetime, source)) {
+        elapsed_count = 0;
+        timestamp = "NOT AVAILABLE";
+        datetime = "NOT AVAILABLE";
+        source = "NOT AVAILABLE";
+    }
+    status["elapsed"] = elapsed_count;
+    status["timeref"]["timestamp"] = timestamp;
+    status["timeref"]["datetime"] = datetime;
+    status["timeref"]["source"] = source;
+
     status["supply"] = logger::Metrics.SupplyVoltage();
     status["cycle"] = logger::Metrics.CycleRate();
 

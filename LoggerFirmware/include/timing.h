@@ -88,6 +88,8 @@ public:
     inline bool Timestamp(TimePoint& now, SourcePriority& source) {
         return Translate(GetElapsed(), now, source);
     }
+    bool Timestamp(uint64_t& elapsed, String& timestamp, String& datetime, String& source);
+
     void update_timeofday(void);
     /// \brief Set debugging status
     void SetVerbose(bool verbose);

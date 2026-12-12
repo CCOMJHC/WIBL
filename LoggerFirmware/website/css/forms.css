@@ -81,6 +81,13 @@ fieldset.baudrates {
     display: block;
 }
 
+#output-selection {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+}
+
 .metadata-display {
     display: flex;
     width: 100%;

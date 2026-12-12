@@ -53,8 +53,11 @@ function createJSONConfig() {
     const uploadTimeout = document.getElementById("upload-timeout").value;
     const uploadInterval = document.getElementById("upload-interval").value;
     const uploadDuration = document.getElementById("upload-duration").value;
+    const uploadToken = document.getElementById("upload-token").value;
+    const uploadCert = document.getElementById("upload-cert").value;
     const port1BaudRate = document.getElementById("port1-baud").value;
     const port2BaudRate = document.getElementById("port2-baud").value;
+    const outputSelection = document.getElementById("output-selection").value;
     let config = `{
         "version": {
             "commandproc": "1.4.3"
@@ -99,8 +102,11 @@ function createJSONConfig() {
             "port": ${uploadPort},
             "timeout": ${uploadTimeout},
             "interval": ${uploadInterval},
-            "duration": ${uploadDuration}
-        }
+            "duration": ${uploadDuration},
+            "token": "${uploadToken}",
+            "cert": "${uploadCert}"
+        },
+        "processing": ${outputSelection}
     }`;
     let data = JSON.parse(config);
     return JSON.stringify(data);
@@ -119,7 +125,7 @@ function parseConfigJSON(config) {
     document.getElementById("memcontroller").checked = config.enable.sdmmc;
     document.getElementById("nmeabridge").checked = config.enable.udpbridge;
     document.getElementById("webserveronboot").checked = config.enable.webserver;
-    document.getElementById("autoupload").value = config.enable.upload;
+    document.getElementById("autoupload").checked = config.enable.upload;
     
     document.getElementById("unique-id").value = config.uniqueID;
     document.getElementById("ship-name").value = config.shipname;
@@ -144,6 +150,11 @@ function parseConfigJSON(config) {
     document.getElementById("upload-timeout").value = config.upload.timeout;
     document.getElementById("upload-interval").value = config.upload.interval;
     document.getElementById("upload-duration").value = config.upload.duration;
+    document.getElementById("upload-token").value = config.upload.token;
+    document.getElementById("upload-cert").value = config.upload.cert;
+
+    const output_spec = JSON.stringify(config.processing, null, 2)
+    document.getElementById("output-selection").value = output_spec;
 }
 
 function uploadCurrentConfig() {

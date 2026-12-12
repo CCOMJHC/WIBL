@@ -1465,33 +1465,12 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
 void SerialCommand::ReportCurrentTime(CommandSource src)
 {
     uint64_t elapsed_count;
-    timing::TimePoint now;
-    timing::SourcePriority source;
+    String timestamp, datetime, source;
 
-    elapsed_count = m_logManager->GetElapsedTime();
-    if (m_logManager->TranslateElapsed(elapsed_count, now, source)) {
-        char timestamp[128], datetime[32], elapsed[24];
-        snprintf(timestamp, 128, "%lld.%06ld", now.second, now.microsecond);
-        auto pos = strftime(datetime, 32, "%Y-%m-%d/%H:%M:%S.", std::gmtime(&now.second));
-        snprintf(datetime + pos, 32 - pos, "%06ld", now.microsecond);
-        snprintf(elapsed, 32, "%lld", elapsed_count);
-        String elapsed_msg = String("Elapsed time count ") + elapsed + String(" pseudo-µs\n");
+    if (m_logManager->Timestamp(elapsed_count, timestamp, datetime, source)) {
+        String elapsed_msg = String("Elapsed time count ") + elapsed_count + String(" pseudo-µs\n");
         String timestamp_msg = String("Unix timestamp ") + timestamp + String(" s (") + datetime + String(") UTC\n");
-        String source_msg;
-        switch (source) {
-            case timing::TIMING_REFERENCE:
-                source_msg = String("Source: GNSS/1PPS\n");
-                break;
-            case timing::TIMING_HIGH:
-                source_msg = String("Source: NMEA2000/SystemTime-GNSS\n");
-                break;
-            case timing::TIMING_LOW:
-                source_msg = String("Source: NMEA0183/ZDA-RMC\n");
-                break;
-            default:
-                source_msg = String("Source: Not Recognised.\n");
-                break;
-        }
+        String source_msg = String("Source: ") + source + String(".\n");
         if (src == CommandSource::SerialPort) {
             EmitMessage(elapsed_msg, src);
             EmitMessage(timestamp_msg, src);

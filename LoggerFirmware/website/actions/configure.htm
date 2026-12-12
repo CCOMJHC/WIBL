@@ -109,6 +109,12 @@
                         <label for="upload-duration">Upload Duration (s)</label>
                         <input type="number" name="duration" id="upload-duration"/>
                         <br>
+                        <label for="upload-token">Upload Token</label>
+                        <input type="text" name="token" readonly id="upload-token"/>
+                        <br>
+                        <label for="upload-cert">Upload Certificate</label>
+                        <input type="text" name="cert" readonly id="upload-cert"/>
+                        <br>
                     </fieldset>
                 </div>
                 <div class="group-wrapper">
@@ -127,6 +133,12 @@
                         <legend>UDP Bridge</legend>
                         <label for="bridge-port">Port</label>
                         <input type="number" name="bridgeport" id="bridge-port"/>
+                    </fieldset>
+                </div>
+                <div class="group-wrapper">
+                    <fieldset>
+                        <legend>Output Selection</legend>
+                        <textarea name="opselect" id="output-selection" class="output-selection" rows="20" placeholder="Output Selection Specification"></textarea>
                     </fieldset>
                 </div>
                 <div class="group-wrapper">
