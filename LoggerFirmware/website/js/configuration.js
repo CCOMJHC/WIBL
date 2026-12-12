@@ -35,7 +35,6 @@ function createJSONConfig() {
     const imu_en = document.getElementById("imu").checked ? true : false;
     const gnss_en = document.getElementById("gnss").checked ? true : false;
     const powermon_en = document.getElementById("epower").checked ? true : false;
-    const sdmmc_en = document.getElementById("memcontroller").checked ? true : false;
     const udpbr_en = document.getElementById("nmeabridge").checked ? true : false;
     const webserver_en = document.getElementById("webserveronboot").checked ? true : false;
     const upload_en = document.getElementById("autoupload").checked ? true : false;
@@ -71,7 +70,6 @@ function createJSONConfig() {
             "imu": ${imu_en},
             "gnss": ${gnss_en},
             "powermonitor": ${powermon_en},
-            "sdmmc": ${sdmmc_en},
             "udpbridge": ${udpbr_en},
             "webserver": ${webserver_en},
             "upload": ${upload_en}
@@ -122,7 +120,6 @@ function parseConfigJSON(config) {
     document.getElementById("imu").checked = config.enable.imu;
     document.getElementById("gnss").checked = config.enable.gnss;
     document.getElementById("epower").checked = config.enable.powermonitor;
-    document.getElementById("memcontroller").checked = config.enable.sdmmc;
     document.getElementById("nmeabridge").checked = config.enable.udpbridge;
     document.getElementById("webserveronboot").checked = config.enable.webserver;
     document.getElementById("autoupload").checked = config.enable.upload;
