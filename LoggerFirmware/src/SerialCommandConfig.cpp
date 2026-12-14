@@ -172,7 +172,6 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
 ///     imu         on | off                MPU-6050 motion sensor data
 ///     gnss        on | off                uBloc F9P GNSS receiver RAWX data
 ///     power       on | off                Power monitoring and emergency shutdown
-///     sdio        on | off                SD/MMC interface for SD card (otherwise SPI)
 ///     bridge      on <port-number> | off  UDP->RS-422 bridge (port number for the UDP broadcast packet)
 ///
 /// \param params   Parameters for the command: on|off <optional>

@@ -30,7 +30,8 @@ import urllib.request
 
 # (command, expected_difference_reason or None)
 QUERIES = [
-    ("help", None), ("syntax", None), ("version", None), ("heap", None), ("status", None), ("sizes", None),
+    ("help", None), ("syntax", None), ("version", None), ("heap", None), ("status", None),
+    ("sizes", "command retired in favour of status"),
     ("catalog", None), ("filecount", None), ("time", None), ("scales", None), ("accept", None),
     ("algorithm", None), ("auth", None), ("configure", None), ("setup", None), ("uniqueid", None),
     ("shipname", None), ("mdns", None), ("ssid", None), ("password", None), ("metadata", None),
@@ -165,6 +166,13 @@ CHECKS = [
     ("auth cert", [r"requires a value"], []),
     ("auth token TESTTOKEN", [r"Upload token: \|TESTTOKEN\|"], [r"ERR"]),
     ("auth", [r"Upload token: \|TESTTOKEN\|", r"Upload cert: "], []),
+    # Group 4: retired commands, and help text
+    ("sizes", [r"command not recognised"], []),
+    ("webserver debug on", [r"can be configured 'on' or 'off'"], []),
+    ("help", [r"\n  catalog +Report", r"verbose on\|off nmea0183\|nmea2000\|gnss\|imu\|webserver\|timestamper",
+              r"invert on\|off 1\|2", r"auto-uploaded", r"webserver on\|off \[delay retries timeout\]",
+              r"configure \[on\|off nmea2000"],
+     [r"sizes", r"reties", r"auto-updated", r"passthrough"]),
 ]
 
 # Checks that change the stored lists (algorithms); only run if those lists are empty to start with

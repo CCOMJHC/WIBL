@@ -249,19 +249,6 @@ void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
     String rest;
     String keyword(cmdparse::FirstWord(params, rest));
 
-    // Configuring the web-server into debug mode is not in the public syntax list, and generally
-    // isn't something that you want to do unless you really know what you're doing.  That being
-    // said, it isn't forbidden...
-    if (keyword == "debug") {
-        if (rest == "on") {
-            m_wifi->SetVerbose(true);
-        } else if (rest == "off") {
-            m_wifi->SetVerbose(false);
-        } else {
-            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver debug can only be set 'on' or 'off'.\n");
-        }
-        return;
-    }
     if (!cmdparse::ParseOnOff(keyword, state)) {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver can be configured 'on' or 'off' on boot only.\n");
         return;
