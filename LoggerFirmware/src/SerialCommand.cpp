@@ -183,9 +183,7 @@ void SerialCommand::EraseLogfile(String const& filenum, CommandSource src)
     if (success) {
         ReportCurrentStatus(src);
     } else {
-        String msg = String("Failed to erase log file ") + file_num + "\n";
-        if (m_wifi != nullptr) m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::NOTFOUND);
-        EmitMessage(msg, src);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::NOTFOUND, String("Failed to erase log file ") + file_num + "\n");
     }
 }
 
@@ -245,11 +243,7 @@ void SerialCommand::ReportIdentificationString(CommandSource src)
 void SerialCommand::SetIdentificationString(String const& identifier, CommandSource src)
 {
     logger::LoggerConfig.SetUniqueIdentity(identifier);
-    if (src == CommandSource::SerialPort) {
-        EmitMessage("INFO: UUID accepted.\n", src);
-    } else {
-        ReportConfiguration(src);
-    }
+    ConfirmChange(src, "INFO: UUID accepted.\n");
 }
 
 /// Report the ship-name installed in the logger.  This is usually the actual name of the ship
@@ -283,11 +277,7 @@ void SerialCommand::ReportShipname(CommandSource src)
 void SerialCommand::SetShipname(String const& name, CommandSource src)
 {
     logger::LoggerConfig.SetShipname(name);
-   if (src == CommandSource::SerialPort) {
-        EmitMessage("INFO: Shipname accepted.\n", src);
-    } else {
-        ReportConfiguration(src);
-    }
+    ConfirmChange(src, "INFO: Shipname accepted.\n");
 }
 
 /// Set up for verbose reporting of messages received by the logger from the NMEA2000 bus.  This
@@ -309,9 +299,7 @@ void SerialCommand::SetVerboseMode(String const& spec, CommandSource src)
     } else {
         String msg("ERR: verbosity mode |");
         msg += mode + "| not recognised.\n";
-        EmitMessage(msg, src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, msg);
         return;
     }
     if (subsys == "nmea0183") {
@@ -323,15 +311,13 @@ void SerialCommand::SetVerboseMode(String const& spec, CommandSource src)
     } else if (subsys == "imu") {
         if (m_imuLogger != nullptr) m_imuLogger->SetVerbose(verbosity);
     } else if (subsys == "webserver") {
-        if (m_wifi != nullptr) m_wifi->SetVerbose(verbosity);
+        m_wifi->SetVerbose(verbosity);
     } else if (subsys == "timestamper") {
         m_logManager->SetTimestamperVerbosity(verbosity);
     } else {
         String msg("ERR: verbose subsystem |");
         msg += subsys + "| not recognised.\n";
-        EmitMessage(msg, src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, msg);
     }
 }
 
@@ -368,14 +354,10 @@ void SerialCommand::SetWiFiSSID(String const& params, CommandSource src)
     } else if (params.startsWith("station")) {
         logger::LoggerConfig.SetWiFiSSID(logger::Configuration::STATION, ssid);
     } else {
-        EmitMessage("ERR: WiFi SSID must specify 'ap' or 'station' as first parameter.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi SSID must specify 'ap' or 'station' as first parameter.\n");
         return;
     }
-    if (src == CommandSource::WirelessPort) {
-        ReportSecureConfiguration(src);
-    }
+    ConfirmChange(src, nullptr, true);
 }
 
 /// Report the SSID for the WiFi on the output channel(s)
@@ -384,17 +366,15 @@ void SerialCommand::SetWiFiSSID(String const& params, CommandSource src)
 
 void SerialCommand::GetWiFiSSID(CommandSource src)
 {
-    if (src == CommandSource::SerialPort) {
-        String ap_ssid, station_ssid;
-        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::ACCESSPOINT, &ap_ssid, nullptr);
-        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::STATION, &station_ssid, nullptr);
-        EmitMessage("WiFi AP SSID: " + ap_ssid + "\n", src);
-        EmitMessage("WiFi Station SSID: " + station_ssid + "\n", src);
-    } else if (src == CommandSource::WirelessPort) {
+    if (src == CommandSource::WirelessPort) {
         ReportSecureConfiguration(src);
-    } else {
-        EmitMessage("ERR: command source not recognised - who are you?\n", src);
+        return;
     }
+    String ap_ssid, station_ssid;
+    logger::LoggerConfig.GetWiFiCreds(logger::Configuration::ACCESSPOINT, &ap_ssid, nullptr);
+    logger::LoggerConfig.GetWiFiCreds(logger::Configuration::STATION, &station_ssid, nullptr);
+    EmitMessage("WiFi AP SSID: " + ap_ssid + "\n", src);
+    EmitMessage("WiFi Station SSID: " + station_ssid + "\n", src);
 }
 
 /// Specify the password to use for clients attempting to connect to the WiFi access
@@ -407,10 +387,7 @@ void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
     int position = params.indexOf(" ") + 1;
     String password = params.substring(position);
     if (password.length() < 8 || password.length() > 64) {
-        EmitMessage("ERR: WiFi password must be in range [8,64] characters.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi password must be in range [8,64] characters.\n");
         return;
     }
     if (params.startsWith("ap")) {
@@ -418,15 +395,10 @@ void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
     } else if (params.startsWith("station")) {
         logger::LoggerConfig.SetWiFiPassword(logger::Configuration::STATION, password);
     } else {
-        EmitMessage("ERR: WiFi password must specify 'ap' or 'station' as first parameter.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi password must specify 'ap' or 'station' as first parameter.\n");
         return;
     }
-    if (src == CommandSource::WirelessPort) {
-        ReportSecureConfiguration(src);
-    }
+    ConfirmChange(src, nullptr, true);
 }
 
 /// Report the pre-shared password for the WiFi access point.
@@ -435,17 +407,15 @@ void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
 
 void SerialCommand::GetWiFiPassword(CommandSource src)
 {
-    if (src == CommandSource::SerialPort) {
-        String ap_password, station_password;
-        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::ACCESSPOINT, nullptr, &ap_password);
-        logger::LoggerConfig.GetWiFiCreds(logger::Configuration::STATION, nullptr, &station_password);
-        EmitMessage("WiFi AP Password: " + ap_password + "\n", src);
-        EmitMessage("WiFi Station Password: " + station_password + "\n", src);
-    } else if (src == CommandSource::WirelessPort) {
-         ReportSecureConfiguration(src);
-    } else {
-        EmitMessage("ERR: command source not recognised - who are you?\n", src);
+    if (src == CommandSource::WirelessPort) {
+        ReportSecureConfiguration(src);
+        return;
     }
+    String ap_password, station_password;
+    logger::LoggerConfig.GetWiFiCreds(logger::Configuration::ACCESSPOINT, nullptr, &ap_password);
+    logger::LoggerConfig.GetWiFiCreds(logger::Configuration::STATION, nullptr, &station_password);
+    EmitMessage("WiFi AP Password: " + ap_password + "\n", src);
+    EmitMessage("WiFi Station Password: " + station_password + "\n", src);
 }
 
 /// Set the mDNS responder name for the WiFi system
@@ -456,16 +426,11 @@ void SerialCommand::GetWiFiPassword(CommandSource src)
 void SerialCommand::SetMDNSName(String const& params, CommandSource src)
 {
     if (params.length() < 2) {
-        EmitMessage("ERR: mDNS responder name must be two or more characters.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: mDNS responder name must be two or more characters.\n");
         return;
     }
     logger::LoggerConfig.SetMDNSName(params);
-    if (src == CommandSource::WirelessPort) {
-        ReportSecureConfiguration(src);
-    }
+    ConfirmChange(src, nullptr, true);
 }
 
 /// Report the mDNS responder name for the WiFi system
@@ -474,13 +439,10 @@ void SerialCommand::SetMDNSName(String const& params, CommandSource src)
 
 void SerialCommand::GetMDNSName(CommandSource src)
 {
-    if (src == CommandSource::SerialPort) {
-        String mdns_name = logger::LoggerConfig.GetMDNSName();
-        EmitMessage("WiFi mDNS responder name: " + mdns_name + "\n", src);
-    } else if (src == CommandSource::WirelessPort) {
+    if (src == CommandSource::WirelessPort) {
         ReportSecureConfiguration(src);
     } else {
-        EmitMessage("ERR: command source not recognised - who are you?!\n", src);
+        EmitMessage("WiFi mDNS responder name: " + logger::LoggerConfig.GetMDNSName() + "\n", src);
     }
 }
 
@@ -512,9 +474,7 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
                 Serial.println("ERR: WiFi startup failed");
             }
         } else {
-            EmitMessage("ERR: manual wireless startup can only be done on serial line.", src);
-            if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::UNAVAILABLE);
+            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: manual wireless startup can only be done on serial line.");
             return;
         }
     } else if (command == "off") {
@@ -531,9 +491,7 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
                 Serial.printf("DBG: After UDP bridge stopped, heap free = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
             }
         } else {
-            EmitMessage("ERR: manual wireless shutdown can only be done on serial line.", src);
-            if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::UNAVAILABLE);
+            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: manual wireless shutdown can only be done on serial line.");
             return;
         }
     } else if (command == "accesspoint") {
@@ -543,14 +501,10 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
         m_wifi->SetWirelessMode(WiFiAdapter::WirelessMode::ADAPTER_STATION);
         logger::LoggerState.SetWiFiStatus(logger::RunningState::TimePoint::CURRENT, "Station-Enabled");    
     } else {
-        EmitMessage("ERR: wireless management command not recognised.", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: wireless management command not recognised.");
         return;
     }
-    if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src);
-    }
+    ConfirmChange(src);
 }
 
 /// Send a log file to the client (so long as it isn't on BLE, which is way too slow!).  This sends
@@ -573,10 +527,7 @@ void SerialCommand::TransferLogFile(String const& filenum, CommandSource src)
     if (filesize == 0) {
         // This implies File Not Found (since all log files have at least the serialiser
         // version information in them).
-        EmitMessage("ERR: File " + filenum + " does not exist.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::NOTFOUND);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::NOTFOUND, "ERR: File " + filenum + " does not exist.\n");
         return;
     }
     if (filehash.Empty()) {
@@ -655,29 +606,17 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
         else
             channel = logger::Configuration::N1KPort::PORT2;
     } else {
-        EmitMessage("ERR: serial channel must be in {1,2}.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: serial channel must be in {1,2}.\n");
         return;
     }
     baud_rate_str = params.substring(2);
     baud_rate = static_cast<uint32_t>(baud_rate_str.toInt());
     if (baud_rate < 4800 || baud_rate > 115200) {
-        EmitMessage("ERR: baud rate implausible; ignoring command.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: baud rate implausible; ignoring command.\n");
         return;
     }
     logger::LoggerConfig.SetBaudRate(channel, baud_rate);
-    if (src == CommandSource::SerialPort) {
-        EmitMessage("INFO: speed set, remember to reboot to have this take effect.\n", src);
-    } else if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src);
-    } else {
-        EmitMessage("ERR: command source not recognised - who are you?\n", src);
-    }
+    ConfirmChange(src, "INFO: speed set, remember to reboot to have this take effect.\n");
 }
 
 /// General interface to set up whether the various data interfaces and optional modules are actually
@@ -812,14 +751,9 @@ void SerialCommand::ReportSecureConfiguration(CommandSource src)
 void SerialCommand::SetupLogger(String const& spec, CommandSource src)
 {
     if (logger::LoggerConfig.SetConfiguration(spec)) {
-        if (src == CommandSource::WirelessPort)
-            ReportConfiguration(src);
-        else
-            EmitMessage("INFO: Accepted configuration from JSON input string.\n", src);
+        ConfirmChange(src, "INFO: Accepted configuration from JSON input string.\n");
     } else {
-        EmitMessage("ERR: Error accepting configuration from JSON input string.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: Error accepting configuration from JSON input string.\n");
     }
 }
 
@@ -837,25 +771,27 @@ void SerialCommand::ReportHeapSize(CommandSource src)
     EmitMessage(msg, src);
 }
 
-/// Report the algorithms being recommended for use on the data, as stored in the logger.  This is
-/// broken out because the system has to be able to report the algorithms either on demand, or as a
-/// response to setting a new algorithm (or clearing the list), before finalising the file on the
-/// NVM store.  (Otherwise, you get a race condition due to the RAII sematics for the store.)
+/// Report the contents of one of the NVM stores of lists (NMEA0183 message IDs, NMEA2000 PGNs for binary
+/// output, or algorithm requests).  The native structure of these is JSON, so we just write it (with a title
+/// line, if there is one) for serial, and send the entire document for WiFi.  This is broken out because
+/// the system has to be able to report the list either on demand, or as a response to changing it, before
+/// finalising the file on the NVM store.  (Otherwise, you get a race condition due to the RAII sematics for
+/// the store.)
 ///
-/// @param store    Algorithm store object to report.
+/// @param store    Store object to report.
+/// @param title    Line to output before the list on the serial interface, or nullptr for none
 /// @param src      Channel on which to report the information (typically the same one that sent the command)
 /// @return N/A
 
-void SerialCommand::DisplayAlgorithmStore(logger::AlgoRequestStore& store, CommandSource src)
+template <class Store>
+void SerialCommand::DisplayStore(Store const& store, char const *title, CommandSource src)
 {
-    if (src == CommandSource::SerialPort) {
-        String algorithms(store.JSONRepresentation(true));
-        EmitMessage(algorithms + '\n', src);
-    } else if (src == CommandSource::WirelessPort) {
+    if (src == CommandSource::WirelessPort) {
         m_wifi->SetMessage(store.GetContents());
-    } else {
-        EmitMessage("ERR: request for unknown CommandSource - who are you?\n", src);
+        return;
     }
+    if (title != nullptr) EmitMessage(title, src);
+    EmitMessage(store.JSONRepresentation(true) + '\n', src);
 }
 
 /// Report the list of algorithms that the logger would request that the post-processing applies to the data
@@ -869,7 +805,7 @@ void SerialCommand::DisplayAlgorithmStore(logger::AlgoRequestStore& store, Comma
 void SerialCommand::ReportAlgRequests(CommandSource src)
 {
     logger::AlgoRequestStore algstore;
-    DisplayAlgorithmStore(algstore, src);
+    DisplayStore(algstore, nullptr, src);
 }
 
 /// Set up the list of requests for algorithms to be run on the data at the post-processing stage.
@@ -899,7 +835,7 @@ void SerialCommand::ConfigureAlgRequest(String const& params, CommandSource src)
         algstore.AddAlgorithm(alg_name, alg_params);
     }
 
-    DisplayAlgorithmStore(algstore, src);
+    DisplayStore(algstore, nullptr, src);
 }
 
 /// Set the string for additional metadata to be applied to the data when it's converted to GeoJSON
@@ -944,19 +880,6 @@ void SerialCommand::ReportMetadataElement(CommandSource src)
     }
 }
 
-void SerialCommand::DisplayNMEAFilter(logger::N0183IDStore const& filter, CommandSource src)
-{
-    if (src == CommandSource::SerialPort) {
-        EmitMessage("NMEA0183 message IDs accepted for logging:\n", src);
-        String filter_ids(filter.JSONRepresentation(true));
-        EmitMessage(filter_ids + '\n', src);
-    } else if (src == CommandSource::WirelessPort) {
-        m_wifi->SetMessage(filter.GetContents());
-    } else {
-         EmitMessage("ERR: request for unknown CommandSource - who are you?\n", src);
-    }
-}
-
 /// Report the currently configured set of NMEA0183 message IDs that are acceptable for logging.
 /// All sentences with a message ID in the list will be written to the log; all others are rejected
 /// after reception.
@@ -966,7 +889,7 @@ void SerialCommand::DisplayNMEAFilter(logger::N0183IDStore const& filter, Comman
 void SerialCommand::ReportNMEAFilter(CommandSource src)
 {
     logger::N0183IDStore filter;
-    DisplayNMEAFilter(filter, src);
+    DisplayStore(filter, "NMEA0183 message IDs accepted for logging:\n", src);
 }
 
 /// Add to the list of NMEA0183 sentence message IDs that are allowed to be logged to SD card on
@@ -988,27 +911,7 @@ void SerialCommand::AddNMEAFilter(String const& params, CommandSource src)
     } else {
         filter.AddIDs(params);
     }
-    DisplayNMEAFilter(filter, src);
-}
-
-/// Display the contents of the PGN list for the NMEA2000 messages that are being sent to the output
-/// file as binary data.  The native structure of this is JSON, so we just write it for serial, and
-/// send entire for WiFi.
-///
-/// @param pgns NVM store object for the PGNs
-/// @param src  Where to write the output (and therefore how to write the output)
-
-void SerialCommand::DisplayNMEABinaries(logger::N2000PGNStore const& pgns, CommandSource src)
-{
-    if (src == CommandSource::SerialPort) {
-        EmitMessage("NMEA2000 PGN list for binary output:\n", src);
-        String pgn_store(pgns.JSONRepresentation(true));
-        EmitMessage(pgn_store + '\n', src);
-    } else if (src == CommandSource::WirelessPort) {
-        m_wifi->SetMessage(pgns.GetContents());
-    } else {
-        EmitMessage("ERR: request for unknown CommandSource - who are you?\n", src);
-    }
+    DisplayStore(filter, "NMEA0183 message IDs accepted for logging:\n", src);
 }
 
 /// Report the currently configured set of PGNs being written to the output file as binary packets
@@ -1019,7 +922,7 @@ void SerialCommand::DisplayNMEABinaries(logger::N2000PGNStore const& pgns, Comma
 void SerialCommand::ReportNMEABinaries(CommandSource src)
 {
     logger::N2000PGNStore pgns;
-    DisplayNMEABinaries(pgns, src);
+    DisplayStore(pgns, "NMEA2000 PGN list for binary output:\n", src);
 }
 
 /// Add (or reset) the list of PGNs being used for reporting to the output file as binary packets
@@ -1040,7 +943,7 @@ void SerialCommand::AddNMEABinary(String const& pgns, CommandSource src)
     } else {
         store.AddPGNs(pgns);
     }
-    DisplayNMEABinaries(store, src);
+    DisplayStore(store, "NMEA2000 PGN list for binary output:\n", src);
 }
 
 /// Report the set of scales set for any on-board sensors that record binary data that needs to be
@@ -1053,19 +956,11 @@ void SerialCommand::AddNMEABinary(String const& pgns, CommandSource src)
 void SerialCommand::ReportScalesElement(CommandSource src)
 {
     logger::ScalesStore scales;
-    switch(src) {
-        case CommandSource::SerialPort:
-            EmitMessage("Sensor scales for on-board sensors:\n", src);
-            EmitMessage(scales.JSONRepresentation(true) + '\n', src);
-            break;
-        case CommandSource::WirelessPort:
-            EmitJSON(scales.JSONRepresentation(), src);
-            break;
-        default:
-            EmitMessage("ERR: request for unknown CommandSource - who are you?\n", src);
-            if (src == CommandSource::WirelessPort && m_wifi != nullptr)
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            break;
+    if (src == CommandSource::WirelessPort) {
+        EmitJSON(scales.JSONRepresentation(), src);
+    } else {
+        EmitMessage("Sensor scales for on-board sensors:\n", src);
+        EmitMessage(scales.JSONRepresentation(true) + '\n', src);
     }
 }
 
@@ -1086,19 +981,17 @@ void SerialCommand::ReportCatalog(CommandSource src)
 
 void SerialCommand::ReportWebserverConfig(CommandSource src)
 {
-    if (src == CommandSource::SerialPort) {
-        bool enable = logger::LoggerConfig.IsEnabled(logger::Configuration::WEBSERVER);
-        uint32_t station_delay, station_retries, station_timeout;
-        logger::LoggerConfig.GetWiFiJoinParams(&station_retries, &station_delay, &station_timeout);
-        EmitMessage(String("Webserver is ") + (enable ? "on" : "off") +
-            " with connection delay " + station_delay +
-            ", connection timeout " + station_timeout +
-            ", and " + station_retries + " retries.\n", src);
-    } else if (src == CommandSource::WirelessPort) {
+    if (src == CommandSource::WirelessPort) {
         ReportConfiguration(src);
-    } else {
-        EmitMessage("ERR: request for unknown CommandSource - who are you?\n", src);
+        return;
     }
+    bool enable = logger::LoggerConfig.IsEnabled(logger::Configuration::WEBSERVER);
+    uint32_t station_delay, station_retries, station_timeout;
+    logger::LoggerConfig.GetWiFiJoinParams(&station_retries, &station_delay, &station_timeout);
+    EmitMessage(String("Webserver is ") + (enable ? "on" : "off") +
+        " with connection delay " + station_delay +
+        ", connection timeout " + station_timeout +
+        ", and " + station_retries + " retries.\n", src);
 }
 
 /// Set up the configuration for the webserver started by the logger, including timeouts
@@ -1123,10 +1016,7 @@ void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
         } else if (action == "off") {
             m_wifi->SetVerbose(false);
         } else {
-            EmitMessage("ERR: webserver debug can only be set 'on' or 'off.\n", src);
-            if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            }
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver debug can only be set 'on' or 'off.\n");
         }
         return;
     }
@@ -1135,10 +1025,7 @@ void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
     } else if (params.startsWith("off")) {
         state = false;
     } else {
-        EmitMessage("ERR: webserver can be configured 'on' or 'off' on boot only.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver can be configured 'on' or 'off' on boot only.\n");
         return;
     }
     int delay_position = params.indexOf(' ') + 1;
@@ -1152,25 +1039,17 @@ void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
              station_retries = station_retries_str.toInt(),
              station_timeout = station_timeout_str.toInt();
     if (station_delay == 0 || station_retries == 0 || station_timeout == 0) {
-        EmitMessage("ERR: webserver parameters must be non-zero.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver parameters must be non-zero.\n");
         return;
     }
     if (station_delay > 600 || station_retries > 100 || station_timeout > 60) {
-        EmitMessage("ERR: webserver parameters out of range.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver parameters out of range.\n");
         return;
     }
 
     logger::LoggerConfig.SetWiFiJoinParams(station_retries, station_delay, station_timeout);
     logger::LoggerConfig.Enable(logger::Configuration::WEBSERVER, state);
-    if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src);
-    }
+    ConfirmChange(src);
 }
 
 /// Report on the current status of the logger, including the WiFi status, the number of files available,
@@ -1213,18 +1092,14 @@ void SerialCommand::SetLabDefaults(String const& spec, CommandSource src)
     if (defaults.SetConfiguration(spec)) {
         if (src == CommandSource::SerialPort) {
             EmitMessage("INFO: set lab defaults.\n", src);
-        } else if (m_wifi != nullptr) {
-            if (!EmitJSON(spec, src)) {
-                m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-                m_wifi->AddMessage("Invalid input JSON string");
-            }
+        } else if (!EmitJSON(spec, src)) {
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "Invalid input JSON string");
         }
     } else {
         if (src == CommandSource::SerialPort) {
             EmitMessage("ERR: failed to set lab defaults.\n", src);
-        } else if (m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-            m_wifi->AddMessage("Failed to set lab defaults.");
+        } else {
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "Failed to set lab defaults.");
         }
     }
     // Configuration (or rather the NVMFile base class) automatically persists the changes
@@ -1246,15 +1121,14 @@ void SerialCommand::ResetLabDefaults(CommandSource src)
         logger::LoggerConfig.SetConfiguration(defaults);
         if (src == CommandSource::SerialPort) {
             EmitMessage("INFO: lab default configuration reset; you may need to reboot for some changes to take effect.\n", src);
-        } else if (m_wifi != nullptr) {
+        } else {
             EmitJSON(defaults.GetConfiguration(), src);
         }
     } else {
         if (src == CommandSource::SerialPort) {
             EmitMessage("ERR: no valid lab default configuration set!\n", src);
-        } else if (m_wifi != nullptr) {
-            m_wifi->AddMessage("No lab defaults stored on logger to reset to.");
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::UNAVAILABLE); // "Service Unavailable"
+        } else {
+            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "No lab defaults stored on logger to reset to.");
         }
     }
 }
@@ -1267,18 +1141,13 @@ void SerialCommand::ResetLabDefaults(CommandSource src)
 
 void SerialCommand::GetAuthorisation(CommandSource src)
 {
-    if (src != CommandSource::SerialPort && src != CommandSource::WirelessPort) {
-        EmitMessage("ERR: Request for upload token from unrecognised CommandSource - who are you?\n", src);
-        return;
-    }
     String token, cert;
     logger::LoggerConfig.GetUploadAuth(&token, &cert);
     if (token.length() == 0 || token == "NOTSET" || cert.length() == 0 || cert == "NOTSET") {
         if (src == CommandSource::SerialPort) {
             EmitMessage("ERR: no upload authorisation stored on logger to report.\n", src);
         } else {
-            m_wifi->AddMessage("No upload authorisation stored on logger to report.");
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::UNAVAILABLE);
+            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "No upload authorisation stored on logger to report.");
         }
         return;
     }
@@ -1286,8 +1155,8 @@ void SerialCommand::GetAuthorisation(CommandSource src)
         EmitMessage("Upload token: |" + token + "|\n", src);
         EmitMessage("Upload cert: |" + cert + "|\n", src);
     } else {
-        m_wifi->AddMessage(token);
-        m_wifi->AddMessage(cert);
+        EmitMessage(token, src);
+        EmitMessage(cert, src);
     }
 }
 
@@ -1302,11 +1171,6 @@ void SerialCommand::GetAuthorisation(CommandSource src)
 
 void SerialCommand::SetAuthorisation(String const& data, CommandSource src)
 {
-    if (src != CommandSource::SerialPort && src != CommandSource::WirelessPort) {
-        EmitMessage("ERR: Request to set upload token from unrecognised CommandSource - who are you?\n", src);
-        return;
-    }
-
     if (data.startsWith("token")) {
         String token = data.substring(6);
         logger::LoggerConfig.SetUploadAuth(&token, nullptr);
@@ -1317,8 +1181,7 @@ void SerialCommand::SetAuthorisation(String const& data, CommandSource src)
         if (src == CommandSource::SerialPort) {
             EmitMessage("ERR: auth command must contain 'token' or 'cert' as first element.\n", src);
         } else {
-            EmitMessage("auth command must contain 'token' or 'cert' as first element.", src);
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "auth command must contain 'token' or 'cert' as first element.");
         }
     }
     GetAuthorisation(src);
@@ -1386,20 +1249,18 @@ void SerialCommand::SnapshotResource(String const& resource, CommandSource src)
 
 void SerialCommand::ReportUploadConfig(CommandSource src)
 {
-    if (src == CommandSource::SerialPort) {
-        logger::Configuration::UploadParams params;
-        logger::LoggerConfig.GetUploadParams(&params);
-        EmitMessage(String("Upload is ") +
-            (logger::LoggerConfig.IsEnabled(logger::Configuration::Enables::UPLOADS) ? "on" : "off") +
-            " with URL " + params.url() +
-            ", connection timeout " + params.timeout + "s" +
-            ", upload interval " + params.interval + "s" +
-            ", and upload duration " + params.duration + "s\n", src);
-    } else if (src == CommandSource::WirelessPort) {
+    if (src == CommandSource::WirelessPort) {
         ReportConfiguration(src);
-    } else {
-        EmitMessage("ERR: request from unknown CommandSource - who are you?\n", src);
+        return;
     }
+    logger::Configuration::UploadParams params;
+    logger::LoggerConfig.GetUploadParams(&params);
+    EmitMessage(String("Upload is ") +
+        (logger::LoggerConfig.IsEnabled(logger::Configuration::Enables::UPLOADS) ? "on" : "off") +
+        " with URL " + params.url() +
+        ", connection timeout " + params.timeout + "s" +
+        ", upload interval " + params.interval + "s" +
+        ", and upload duration " + params.duration + "s\n", src);
 }
 
 void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
@@ -1437,10 +1298,7 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
     int duration_position = command.indexOf(' ', interval_position) + 1;
 
     if (port_position == 0 || timeout_position == 0 || interval_position == 0 || duration_position == 0) {
-        EmitMessage("ERR: malformed upload specification; see syntax for details.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: malformed upload specification; see syntax for details.\n");
         return;
     }
     String addr(command.substring(addr_position, port_position-1));
@@ -1457,10 +1315,7 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
           duration_value = duration.toFloat();
     
     if (port_value <= 0 || port_value > 65535 || timeout_value <= 0.0 || interval_value <= 0.0 || duration_value <= 0.0) {
-        EmitMessage("ERR: malformed upload specification; see syntax for details.\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-        }
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: malformed upload specification; see syntax for details.\n");
         return;
     }
     logger::Configuration::UploadParams upload_params{
@@ -1470,9 +1325,7 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
         timeout_value
     };
     logger::LoggerConfig.SetUploadParams(upload_params);
-    if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src);
-    }
+    ConfirmChange(src);
 }
 
 void SerialCommand::ReportCurrentTime(CommandSource src)
@@ -1484,15 +1337,9 @@ void SerialCommand::ReportCurrentTime(CommandSource src)
         String elapsed_msg = String("Elapsed time count ") + elapsed_count + String(" pseudo-µs\n");
         String timestamp_msg = String("Unix timestamp ") + timestamp + String(" s (") + datetime + String(") UTC\n");
         String source_msg = String("Source: ") + source + String(".\n");
-        if (src == CommandSource::SerialPort) {
-            EmitMessage(elapsed_msg, src);
-            EmitMessage(timestamp_msg, src);
-            EmitMessage(source_msg, src);
-        } else if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->AddMessage(elapsed_msg);
-            m_wifi->AddMessage(timestamp_msg);
-            m_wifi->AddMessage(source_msg);
-        }
+        EmitMessage(elapsed_msg, src);
+        EmitMessage(timestamp_msg, src);
+        EmitMessage(source_msg, src);
     } else {
         EmitMessage("WARN: time source cannot yet generate a UTC time reference.\n", src);
     }
@@ -1507,7 +1354,7 @@ void SerialCommand::StepLogfile(CommandSource src)
 {
     m_logManager->CloseLogfile();
     m_logManager->StartNewLog();
-    if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
+    if (src == CommandSource::WirelessPort) {
         ReportCurrentStatus(src);
     }
 }
@@ -1734,27 +1581,18 @@ void SerialCommand::Execute(String const& cmd, CommandSource src)
             if (def.query != nullptr) {
                 (this->*def.query)(src);
             } else {
-                EmitMessage(String("ERR: command \"") + def.name + "\" requires parameters; usage: " + def.usage + "\n", src);
-                if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-                    m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-                }
+                Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, String("ERR: command \"") + def.name + "\" requires parameters; usage: " + def.usage + "\n");
             }
         } else {
             if (def.set != nullptr) {
                 (this->*def.set)(cmd.substring(name_length + 1), src);
             } else {
-                EmitMessage(String("ERR: command \"") + def.name + "\" does not take parameters.\n", src);
-                if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-                    m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
-                }
+                Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, String("ERR: command \"") + def.name + "\" does not take parameters.\n");
             }
         }
         return;
     }
-    EmitMessage("ERR: command not recognised: \"" + cmd + "\".\n", src);
-    if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-        m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::NOTFOUND);
-    }
+    Fail(src, WiFiAdapter::HTTPReturnCodes::NOTFOUND, "ERR: command not recognised: \"" + cmd + "\".\n");
 }
 
 /// User-level routine to get commands from any number of sources, and attempt to execute
@@ -1793,18 +1631,16 @@ void SerialCommand::ProcessCommand(void)
             }
         }
     }
-    if (m_wifi != nullptr) {
-        m_wifi->RunLoop();
-        String cmd = m_wifi->ReceivedString();
-        if (cmd.length() != 0) {
-            cmd.trim();
-            Serial.printf("Found WiFi command: \"%s\"\n", cmd.c_str());
-            Execute(cmd, CommandSource::WirelessPort);
-            m_wifi->TransmitMessages();
-        }
-        if (m_uploadManager != nullptr) {
-            m_uploadManager->UploadCycle();
-        }
+    m_wifi->RunLoop();
+    String cmd = m_wifi->ReceivedString();
+    if (cmd.length() != 0) {
+        cmd.trim();
+        Serial.printf("Found WiFi command: \"%s\"\n", cmd.c_str());
+        Execute(cmd, CommandSource::WirelessPort);
+        m_wifi->TransmitMessages();
+    }
+    if (m_uploadManager != nullptr) {
+        m_uploadManager->UploadCycle();
     }
 }
 
@@ -1835,6 +1671,71 @@ void SerialCommand::EmitMessage(String const& msg, CommandSource src)
         default:
             Serial.println("ERR: command source not recognised.");
             break;
+    }
+}
+
+/// Generate a constant message on the output stream associated with the source given.  On the
+/// serial interface, this avoids having to make a heap copy of the string.
+///
+/// \param  msg     Message to output
+/// \param  src     Source of the input command that generated this message
+
+void SerialCommand::EmitMessage(char const *msg, CommandSource src)
+{
+    switch (src) {
+        case CommandSource::SerialPort:
+            Serial.print(msg);
+            break;
+        case CommandSource::WirelessPort:
+            m_wifi->AddMessage(String(msg));
+            break;
+        default:
+            Serial.println("ERR: command source not recognised.");
+            break;
+    }
+}
+
+/// Report an error to the source of the command, and, if the source is the WiFi interface, set the
+/// status code for the response so that the client knows that the command failed.
+///
+/// \param src      Source of the input command that generated the error
+/// \param code     HTTP status code to use if the source is WiFi
+/// \param msg      Message describing the error
+
+void SerialCommand::Fail(CommandSource src, WiFiAdapter::HTTPReturnCodes code, String const& msg)
+{
+    EmitMessage(msg, src);
+    if (src == CommandSource::WirelessPort) {
+        m_wifi->SetStatusCode(code);
+    }
+}
+
+void SerialCommand::Fail(CommandSource src, WiFiAdapter::HTTPReturnCodes code, char const *msg)
+{
+    EmitMessage(msg, src);
+    if (src == CommandSource::WirelessPort) {
+        m_wifi->SetStatusCode(code);
+    }
+}
+
+/// Confirm to the source of the command that a configuration change was accepted.  A client on the
+/// WiFi interface gets the current configuration (as JSON) so that it can update its display, while
+/// a human on the serial interface gets a short message (if one is provided).
+///
+/// \param src          Source of the input command that changed the configuration
+/// \param serial_msg   Confirmation message for the serial interface, or nullptr for no message
+/// \param secure       Flag: true if the WiFi response should include credentials
+
+void SerialCommand::ConfirmChange(CommandSource src, char const *serial_msg, bool secure)
+{
+    if (src == CommandSource::WirelessPort) {
+        if (secure) {
+            ReportSecureConfiguration(src);
+        } else {
+            ReportConfiguration(src);
+        }
+    } else if (serial_msg != nullptr) {
+        EmitMessage(serial_msg, src);
     }
 }
 
@@ -1870,9 +1771,7 @@ void SerialCommand::EmitJSON(JsonDocument && json, CommandSource src)
         serializeJsonPretty(json, Serial);
         Serial.println();
     } else if (src == CommandSource::WirelessPort) {
-        if (m_wifi != nullptr) {
-            m_wifi->SetMessage(std::move(json));
-        }
+        m_wifi->SetMessage(std::move(json));
     } else {
         Serial.println("ERR: command source not recognised.");
     }

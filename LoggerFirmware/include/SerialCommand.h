@@ -243,16 +243,21 @@ private:
     
     /// \brief Generate a string on the appropriate output stream
     void EmitMessage(String const& msg, CommandSource src);
+    /// \brief Generate a constant string on the appropriate output stream (avoiding a copy on Serial)
+    void EmitMessage(char const *msg, CommandSource src);
+    /// \brief Report an error on the appropriate output stream, and set the WiFi status code if appropriate
+    void Fail(CommandSource src, WiFiAdapter::HTTPReturnCodes code, String const& msg);
+    /// \brief Report an error (constant string) on the appropriate output stream, and set the WiFi status code
+    void Fail(CommandSource src, WiFiAdapter::HTTPReturnCodes code, char const *msg);
+    /// \brief Confirm a successful configuration change (message on Serial, configuration JSON on WiFi)
+    void ConfirmChange(CommandSource src, char const *serial_msg = nullptr, bool secure = false);
     /// \brief Send stringified JSON, with error reporting
     bool EmitJSON(String const& source, CommandSource src);
     /// \brief Send a JSON document, with error reporting
     void EmitJSON(JsonDocument && json, CommandSource src);
-    /// @brief Display a NMEA0183 filter ID list
-    void DisplayNMEAFilter(logger::N0183IDStore const& filter, CommandSource src);
-    /// @brief Display an Algorithm Store list
-    void DisplayAlgorithmStore(logger::AlgoRequestStore& store, CommandSource src);
-    /// @brief Display the list of NMEA2000 PGNs being stored as binaries
-    void DisplayNMEABinaries(logger::N2000PGNStore const& pgns, CommandSource src);
+    /// @brief Display one of the NVM list stores (NMEA0183 IDs, NMEA2000 PGNs, algorithm requests)
+    template <class Store>
+    void DisplayStore(Store const& store, char const *title, CommandSource src);
 };
 
 #endif
