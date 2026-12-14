@@ -63,7 +63,7 @@ void SerialCommand::SetWiFiSSID(String const& params, CommandSource src)
         return;
     }
     logger::LoggerConfig.SetWiFiSSID(mode, ssid);
-    ConfirmChange(src, nullptr, true);
+    ConfirmChange(src, "INFO: WiFi SSID set.\n", true);
 }
 
 /// Report the SSID for the WiFi on the output channel(s)
@@ -107,7 +107,7 @@ void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
         return;
     }
     logger::LoggerConfig.SetWiFiPassword(mode, password);
-    ConfirmChange(src, nullptr, true);
+    ConfirmChange(src, "INFO: WiFi password set.\n", true);
 }
 
 /// Report the pre-shared password for the WiFi access point.
@@ -139,7 +139,7 @@ void SerialCommand::SetMDNSName(String const& params, CommandSource src)
         return;
     }
     logger::LoggerConfig.SetMDNSName(params);
-    ConfirmChange(src, nullptr, true);
+    ConfirmChange(src, "INFO: mDNS responder name set.\n", true);
 }
 
 /// Report the mDNS responder name for the WiFi system
@@ -165,42 +165,49 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
     if (command == "on") {
         if (src == CommandSource::SerialPort) {
             logger::HeapMonitor heap;
-            Serial.printf("DBG: Before starting WiFi, heap free = %ld B\n", heap.CurrentSize());
+            Serial.printf("DBG: Before starting WiFi, heap free = %lu B\n", heap.CurrentSize());
             if (m_wifi->Startup()) {
                 EmitMessage("WiFi started on ", src);
                 String ip_address = logger::LoggerState.GetWiFiAddress();
                 EmitMessage(ip_address + "\n", src);
-                Serial.printf("DBG: After WiFi startup, heap fee = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
-                
-                if (logger::LoggerConfig.IsEnabled(logger::Configuration::UDPBRIDGE)) {
-                    if (m_bridge == nullptr)
-                        m_bridge = new nmea::N0183::PointBridge();
-                    Serial.printf("DBG: After UDP bridge start, heap free = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
-                } else {
-                    m_bridge = nullptr;
+                Serial.printf("DBG: After WiFi startup, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
+
+                // As on boot, the services that need the network come up with it.
+                if (logger::LoggerConfig.IsEnabled(logger::Configuration::UDPBRIDGE) && m_bridge == nullptr) {
+                    m_bridge = new nmea::N0183::PointBridge();
+                    Serial.printf("DBG: After UDP bridge start, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
+                }
+                if (logger::LoggerConfig.IsEnabled(logger::Configuration::UPLOADS) && m_uploadManager == nullptr) {
+                    m_uploadManager = new net::UploadManager(m_logManager);
+                    Serial.printf("DBG: After UploadManager start, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
                 }
             } else {
                 Serial.println("ERR: WiFi startup failed");
             }
         } else {
-            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: manual wireless startup can only be done on serial line.");
+            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: manual wireless startup can only be done on serial line.\n");
             return;
         }
     } else if (command == "off") {
         if (src == CommandSource::SerialPort) {
             logger::HeapMonitor heap;
-            Serial.printf("DBG: Before stopping WiFi, heap free = %ld B\n", heap.CurrentSize());
+            Serial.printf("DBG: Before stopping WiFi, heap free = %lu B\n", heap.CurrentSize());
 
             m_wifi->Shutdown();
             Serial.println("WiFi stopped.");
-            Serial.printf("DBG: After WiFi stopped, heap free = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
+            Serial.printf("DBG: After WiFi stopped, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
             if (m_bridge != nullptr) {
                 delete m_bridge;
                 m_bridge = nullptr;
-                Serial.printf("DBG: After UDP bridge stopped, heap free = %ld B, delta = %ld B\n", heap.CurrentSize(), heap.DeltaSinceLast());
+                Serial.printf("DBG: After UDP bridge stopped, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
+            }
+            if (m_uploadManager != nullptr) {
+                delete m_uploadManager;
+                m_uploadManager = nullptr;
+                Serial.printf("DBG: After UploadManager stopped, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
             }
         } else {
-            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: manual wireless shutdown can only be done on serial line.");
+            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: manual wireless shutdown can only be done on serial line.\n");
             return;
         }
     } else if (command == "accesspoint") {
@@ -210,7 +217,7 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
         m_wifi->SetWirelessMode(WiFiAdapter::WirelessMode::ADAPTER_STATION);
         logger::LoggerState.SetWiFiStatus(logger::RunningState::TimePoint::CURRENT, "Station-Enabled");    
     } else {
-        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: wireless management command not recognised.");
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: wireless management command not recognised.\n");
         return;
     }
     ConfirmChange(src);
@@ -276,7 +283,7 @@ void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
         logger::LoggerConfig.SetWiFiJoinParams(values[1], values[0], values[2]);
     }
     logger::LoggerConfig.Enable(logger::Configuration::WEBSERVER, state);
-    ConfirmChange(src);
+    ConfirmChange(src, "INFO: webserver configuration set; remember to reboot to have this take effect.\n");
 }
 
 /// Get and report the upload authorisation stored in the logger (if it exists).  This is used to handshake
@@ -374,7 +381,7 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
         if (spec.length() == 0) {
             // Change of upload enable state only
             logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, state);
-            ConfirmChange(src);
+            ConfirmChange(src, "INFO: upload configuration set; remember to reboot to have this take effect.\n");
             return;
         }
         if (!state) {
@@ -418,5 +425,5 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
     if (enable_with_spec) {
         logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, true);
     }
-    ConfirmChange(src);
+    ConfirmChange(src, "INFO: upload configuration set; remember to reboot to have this take effect.\n");
 }

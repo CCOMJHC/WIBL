@@ -46,19 +46,13 @@
 
 void SerialCommand::ReportConsoleLog(CommandSource src)
 {
-    switch (src) {
-        case CommandSource::SerialPort:
-            Serial.println("*** Current console log start.");
-            m_logManager->DumpConsoleLog(Serial);
-            Serial.println("*** Current console log end.");
-            break;
-        case CommandSource::WirelessPort:
-            Serial.println("ERR: cannot stream console log to WiFi web server.");
-            break;
-        default:
-            Serial.println("ERR: command source not recognised.");
-            break;
+    if (src == CommandSource::WirelessPort) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::NOTIMPLEMENTED, "ERR: cannot stream console log to WiFi web server.\n");
+        return;
     }
+    Serial.println("*** Current console log start.");
+    m_logManager->DumpConsoleLog(Serial);
+    Serial.println("*** Current console log end.");
 }
 
 /// Report the version string for the current logger implementation.  The output goes to the
@@ -130,7 +124,7 @@ void SerialCommand::ModifyLEDState(String const& command, CommandSource src)
     } else if (command == "stopped") {
         m_led->SetStatus(StatusLED::Status::sSTOPPED);
     } else {
-        Serial.println("ERR: LED status command not recognised.");
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: LED status command not recognised.\n");
     }
 }
 
@@ -142,15 +136,10 @@ void SerialCommand::ModifyLEDState(String const& command, CommandSource src)
 
 void SerialCommand::SetVerboseMode(String const& spec, CommandSource src)
 {
-    int subsys_position = spec.indexOf(' ') + 1;
-    String mode = spec.substring(0, subsys_position-1);
-    String subsys = spec.substring(subsys_position);
+    String subsys;
+    String mode(cmdparse::FirstWord(spec, subsys));
     bool verbosity;
-    if (mode == "on") {
-        verbosity = true;
-    } else if (mode == "off") {
-        verbosity = false;
-    } else {
+    if (!cmdparse::ParseOnOff(mode, verbosity)) {
         String msg("ERR: verbosity mode |");
         msg += mode + "| not recognised.\n";
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, msg);
@@ -172,7 +161,9 @@ void SerialCommand::SetVerboseMode(String const& spec, CommandSource src)
         String msg("ERR: verbose subsystem |");
         msg += subsys + "| not recognised.\n";
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, msg);
+        return;
     }
+    EmitMessage("INFO: verbose reporting for " + subsys + " set " + (verbosity ? "on" : "off") + ".\n", src);
 }
 
 /// Shut down the logger for safe removal of power (typically as part of the power monitoring)
@@ -338,7 +329,7 @@ void SerialCommand::ReportCurrentTime(CommandSource src)
         EmitMessage(timestamp_msg, src);
         EmitMessage(source_msg, src);
     } else {
-        EmitMessage("WARN: time source cannot yet generate a UTC time reference.\n", src);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "WARN: time source cannot yet generate a UTC time reference.\n");
     }
 }
 
@@ -356,12 +347,17 @@ void SerialCommand::StepLogfile(CommandSource src)
     }
 }
 
-/// Restart the logger hardware.
+/// Restart the logger hardware.  As for \a Shutdown(), the current log file and the console file are closed first so
+/// that nothing is lost.
 ///
 /// \param src  Stream by which the command arrived (unused; the code does not return)
 
 void SerialCommand::Restart(CommandSource src)
 {
+    m_logManager->CloseLogfile();
+    Serial.println("INFO: Restarting under control.");
+    m_logManager->Syslog("INFO: Restarting under control.");
+    m_logManager->CloseConsole();
     ESP.restart();
 }
 

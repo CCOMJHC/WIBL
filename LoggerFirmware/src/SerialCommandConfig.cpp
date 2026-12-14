@@ -120,7 +120,7 @@ void SerialCommand::ConfigureSerialPortInvert(String const& params, CommandSourc
     String      port_str;
     
     if (m_serialLogger == nullptr) {
-        EmitMessage("ERR: NMEA0183 logger disabled, cannot run command.\n", src);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: NMEA0183 logger disabled, cannot run command.\n");
         return;
     }
     if (!cmdparse::ParseOnOff(cmdparse::FirstWord(params, port_str), invert)) {
@@ -132,6 +132,7 @@ void SerialCommand::ConfigureSerialPortInvert(String const& params, CommandSourc
         return;
     }
     m_serialLogger->SetRxInvert(port, invert);
+    ConfirmChange(src, "INFO: receive polarity changed (this is not saved, and reverts when the logger is rebooted).\n");
 }
 
 /// Set up the baud rate for either of the NMEA0183 serial ports.  By default, this should be
@@ -205,6 +206,7 @@ void SerialCommand::ConfigureLoggers(String const& params, CommandSource src)
                 return;
             }
             logger::LoggerConfig.Enable(entry.item, state);
+            ConfirmChange(src, "INFO: logger configuration changed; remember to reboot to have this take effect.\n");
             return;
         }
     }
@@ -222,6 +224,7 @@ void SerialCommand::ConfigureLoggers(String const& params, CommandSource src)
             return;
         }
         logger::LoggerConfig.Enable(logger::Configuration::UDPBRIDGE, state);
+        ConfirmChange(src, "INFO: logger configuration changed; remember to reboot to have this take effect.\n");
     } else {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: logger name not recognised.\n");
     }
@@ -386,7 +389,7 @@ void SerialCommand::SnapshotResource(String const& resource, CommandSource src)
         url = "/archive";
         rc = true;
     } else {
-        EmitMessage("ERR: unknown snapshot resource requested.\n", src);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: unknown snapshot resource requested.\n");
         return;
     }
 
