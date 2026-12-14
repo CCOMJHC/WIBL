@@ -1,5 +1,32 @@
 # Release Notes: Logger Firmware
 
+## Firmware 1.8.0 (in development)
+
+### Command processor
+
+The command processor (version 1.4.3, which has not yet been released) has been restructured, and a number of problems in it fixed.
+
+The command processor is now driven by a single table of commands, which gives the handlers for each command and the text for the `help` command, so the help can no longer be out of step with the commands that exist.  The code is split into several files (`SerialCommand*.cpp`), and the implementation of repeated patterns (error reporting, confirmation of changes, parsing of parameters) is shared.  The firmware is about 4.5KB smaller in total (even with the new checks and messages), and uses no more RAM.
+
+Changes that affect users of the command interface (serial or WiFi):
+
+* Commands, and the keywords inside them, now have to match whole words.  Previously, things like `acceptable`, `otaX`, `ssid apple` or `algorithm nonexistent` were taken as `accept`, `ota`, `ssid ap` and `algorithm none`.  A command that requires parameters, but is given none, reports its usage; one that takes no parameters reports an error if given some.
+* Numeric parameters are checked strictly, rather than anything that isn't a number being taken as zero.  In particular, `erase` and `transfer` with a missing or bad file number are errors, rather than acting on file 0; `ssid ap` with no SSID no longer sets the SSID to "ap"; the SSID must be 1-32 characters; the `invert` port must be 1 or 2 (the setting is intentionally not saved); and the UDP bridge port is range checked properly.
+* The `sizes` command (which did the same as `status`) and the `webserver debug` command (which did the same as `verbose on|off webserver`) have been removed.  The `catalog` command is now listed in the help, which also lists the valid subsystems for `verbose`, and the correct syntax for `invert`.  `passthrough` remains intentionally unlisted.
+* `webserver on|off` can now be given without the join delay, retries, and timeout, which are kept as they were.
+* `upload on <server port timeout interval duration>` now enables uploads as well as setting the parameters, and server addresses that start with "on" or "off" now work.  The specification is checked more carefully.
+* `auth` reports the token and the certificate separately (it previously reported nothing if either was missing), and `auth` with bad parameters reports an error rather than also reporting the current values.  On WiFi, the response always has the token and then the certificate, empty if not set.
+* `restart` closes the log files before restarting (as `stop` does).  `wireless on` and `wireless off` now start and stop the upload manager as well as the UDP bridge.
+* Commands that change the configuration now confirm the change on the serial interface (and, as before, return the new configuration on WiFi).  Errors that were previously only written to the serial port are now also reported to a WiFi client with an appropriate status code.
+* A serial command that is too long for the input buffer is now rejected with an error, rather than being truncated and then executed, and the serial port is now read faster, so that pasted commands are less likely to be lost.
+* The parameters of commands that contain secrets (`password`, `auth`, `setup`, and `lab defaults`) are no longer copied to the serial console when the command is executed.
+
+Fixes outside the command processor that were found along the way: the memory used for command assembly (`IncBuffer`) was released incorrectly, and the JSON conversion helper could loop forever if the logger ran out of memory.
+
+The `release` build environment now has an explicit `-Os` optimisation flag: with current versions of the platform and framework, the default is no optimisation, which makes the firmware too big for the flash partition.
+
+A tool for recording and comparing transcripts of the command interface, which was used to check these changes on a logger, is in `test/command_transcript.py`.
+
 ## Firmware 1.7.0
 
 Firmware 1.7.0 addresses multiple issues in the repository, including:
