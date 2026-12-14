@@ -253,12 +253,13 @@ void SerialCommand::TransferLogFile(String const& filenum, CommandSource src)
 
 void SerialCommand::ConfigureEcho(String const& params, CommandSource src)
 {
-    if (params.startsWith("on")) {
+    bool state;
+    if (!cmdparse::ParseOnOff(params, state)) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: echo can be turned 'on' or 'off' only.\n");
+    } else if (state) {
         EchoOn();
-    } else if (params.startsWith("off")) {
-        EchoOff();
     } else {
-        EmitMessage("ERR: echo can be turned 'on' or 'off' only.\n", src);
+        EchoOff();
     }
 }
 

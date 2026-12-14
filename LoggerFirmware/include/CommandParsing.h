@@ -34,6 +34,8 @@ namespace cmdparse {
 String FirstWord(String const& text, String& rest);
 /// \brief Convert a string of decimal digits (and nothing else) to a number in a given range
 bool ParseUInt(String const& text, uint32_t& value, uint32_t min_value, uint32_t max_value);
+/// \brief Convert a string of digits with an optional decimal point to a number greater than zero
+bool ParsePositiveFloat(String const& text, float& value);
 /// \brief Convert exactly "on" or "off" to a boolean state
 bool ParseOnOff(String const& text, bool& state);
 

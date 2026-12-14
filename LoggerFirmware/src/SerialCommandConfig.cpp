@@ -180,46 +180,51 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
 
 void SerialCommand::ConfigureLoggers(String const& params, CommandSource src)
 {
-    String  logger;
+    static const struct {
+        char const                      *name;
+        logger::Configuration::Enables  item;
+    } loggers[] = {
+        { "nmea2000", logger::Configuration::NMEA2000 },
+        { "nmea0183", logger::Configuration::NMEA0183 },
+        { "imu",      logger::Configuration::IMU },
+        { "gnss",     logger::Configuration::GNSS },
+        { "power",    logger::Configuration::POWER },
+    };
     bool    state;
-    int     position;
+    String  rest, extra;
 
-    if (params.startsWith("on")) {
-        state = true;
-        position = 3;
-    } else if (params.startsWith("off")) {
-        state = false;
-        position = 4;
-    } else {
-        EmitMessage("ERR: loggers can be configured 'on' or 'off' only.\n", src);
+    if (!cmdparse::ParseOnOff(cmdparse::FirstWord(params, rest), state)) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: loggers can be configured 'on' or 'off' only.\n");
         return;
     }
-    logger = params.substring(position);
+    String name(cmdparse::FirstWord(rest, extra));
 
-    if (logger.startsWith("nmea2000")) {
-        logger::LoggerConfig.Enable(logger::Configuration::NMEA2000, state);
-    } else if (logger.startsWith("nmea0183")) {
-        logger::LoggerConfig.Enable(logger::Configuration::NMEA0183, state);
-    } else if (logger.startsWith("imu")) {
-        logger::LoggerConfig.Enable(logger::Configuration::IMU, state);
-    } else if (logger.startsWith("gnss")) {
-        logger::LoggerConfig.Enable(logger::Configuration::GNSS, state);
-    } else if (logger.startsWith("power")) {
-        logger::LoggerConfig.Enable(logger::Configuration::POWER, state);
-    } else if (logger.startsWith("bridge")) {
+    for (auto const& entry : loggers) {
+        if (name == entry.name) {
+            if (extra.length() > 0) {
+                Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: unexpected parameters after logger name.\n");
+                return;
+            }
+            logger::LoggerConfig.Enable(entry.item, state);
+            return;
+        }
+    }
+    if (name == "bridge") {
         if (state) {
             // If we're configuring on, then there should also be a port number
-            String port = logger.substring(7);
             uint32_t port_number;
-            if (!cmdparse::ParseUInt(port, port_number, 1024, 65535)) {
-                EmitMessage("ERR: UDP bridge port is not valid.\n", src);
+            if (!cmdparse::ParseUInt(extra, port_number, 1024, 65535)) {
+                Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: UDP bridge port is not valid.\n");
                 return;
             }
             logger::LoggerConfig.SetBridgePort(static_cast<uint16_t>(port_number));
+        } else if (extra.length() > 0) {
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: unexpected parameters after logger name.\n");
+            return;
         }
         logger::LoggerConfig.Enable(logger::Configuration::UDPBRIDGE, state);
     } else {
-        EmitMessage("ERR: logger name not recognised.\n", src);
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: logger name not recognised.\n");
     }
 }
 

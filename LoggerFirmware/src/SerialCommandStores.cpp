@@ -36,6 +36,7 @@
 #include "IMULogger.h"
 #include "DataMetrics.h"
 #include "Status.h"
+#include "CommandParsing.h"
 
 /// Report the contents of one of the NVM stores of lists (NMEA0183 message IDs, NMEA2000 PGNs for binary
 /// output, or algorithm requests).  The native structure of these is JSON, so we just write it (with a title
@@ -84,19 +85,19 @@ void SerialCommand::ReportAlgRequests(CommandSource src)
 void SerialCommand::ConfigureAlgRequest(String const& params, CommandSource src)
 {
     logger::AlgoRequestStore algstore;
+    String alg_params;
+    String alg_name(cmdparse::FirstWord(params, alg_params));
 
-    if (params.startsWith("none")) {
+    if (alg_name == "none") {
+        if (alg_params.length() > 0) {
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: algorithm none takes no parameters.\n");
+            return;
+        }
         algstore.ClearAlgorithmList();
     } else {
-        int split = params.indexOf(' ');
-        String alg_name, alg_params;
-        if (split < 0) {
+        if (alg_params.length() == 0) {
             // No space in the string, so there's no parameters for the algorithm
-            alg_name = params;
             alg_params = String("None");
-        } else {
-            alg_name = params.substring(0, split);
-            alg_params = params.substring(split+1);
         }
         algstore.AddAlgorithm(alg_name, alg_params);
     }

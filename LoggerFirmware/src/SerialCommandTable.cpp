@@ -153,7 +153,7 @@ const SerialCommand::CommandDef SerialCommand::s_commands[] = {
      "uniqueid [logger-name]",
      "Set or report the logger's unique identification string."},
     {"upload", &SerialCommand::ReportUploadConfig, &SerialCommand::ConfigureUpload, 0,
-     "upload [on|off]|[srvaddr srvport timeout interval duration]",
+     "upload [on|off | [on] srvaddr srvport timeout interval duration]",
      "Control whether files are auto-updated when connected"},
     {"verbose", nullptr, &SerialCommand::SetVerboseMode, 0,
      "verbose on|off subsystem",

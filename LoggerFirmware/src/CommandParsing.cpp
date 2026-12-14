@@ -67,6 +67,33 @@ bool ParseUInt(String const& text, uint32_t& value, uint32_t min_value, uint32_t
     return true;
 }
 
+/// Convert a string to a floating point number that is strictly positive.  The string has to be decimal
+/// digits with at most one decimal point (so no sign, exponent, or trailing characters), and at least one digit.
+///
+/// \param text     String to convert
+/// \param value    Output: the number (unchanged if the conversion fails)
+/// \return True if the string was a positive number, otherwise false
+
+bool ParsePositiveFloat(String const& text, float& value)
+{
+    bool seen_digit = false, seen_point = false;
+    for (unsigned int i = 0; i < text.length(); ++i) {
+        char c = text[i];
+        if (c >= '0' && c <= '9') {
+            seen_digit = true;
+        } else if (c == '.' && !seen_point) {
+            seen_point = true;
+        } else {
+            return false;
+        }
+    }
+    if (!seen_digit) return false;
+    float number = text.toFloat();
+    if (!(number > 0.0f)) return false;
+    value = number;
+    return true;
+}
+
 /// Convert the strings "on" and "off" (only) to a boolean state.
 ///
 /// \param text     String to convert

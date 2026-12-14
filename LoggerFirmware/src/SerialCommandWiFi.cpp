@@ -330,12 +330,12 @@ void SerialCommand::GetAuthorisation(CommandSource src)
 
 void SerialCommand::SetAuthorisation(String const& data, CommandSource src)
 {
-    if (data.startsWith("token")) {
-        String token = data.substring(6);
-        logger::LoggerConfig.SetUploadAuth(&token, nullptr);
-    } else if (data.startsWith("cert")) {
-        String cert = data.substring(5);
-        logger::LoggerConfig.SetUploadAuth(nullptr, &cert);
+    String value;
+    String which(cmdparse::FirstWord(data, value));
+    if (which == "token") {
+        logger::LoggerConfig.SetUploadAuth(&value, nullptr);
+    } else if (which == "cert") {
+        logger::LoggerConfig.SetUploadAuth(nullptr, &value);
     } else {
         if (src == CommandSource::SerialPort) {
             EmitMessage("ERR: auth command must contain 'token' or 'cert' as first element.\n", src);
@@ -362,58 +362,57 @@ void SerialCommand::ReportUploadConfig(CommandSource src)
         ", and upload duration " + params.duration + "s\n", src);
 }
 
+/// Configure the automatic upload of data files.  The command is either "on" or "off" on its own, which only
+/// changes whether uploads are enabled, or the upload specification: server address, port, connection timeout,
+/// upload interval, and upload duration (the last three in seconds, as positive numbers), which sets the parameters
+/// but leaves the enable state alone.  Preceding the specification with "on" sets the parameters and enables
+/// uploads in one step.  The words "on" and "off" are only recognised as the first word of the command, so
+/// server addresses starting with those letters are not a problem.
+///
+/// \param command   String containing the remainder of the command
+/// \param src       Stream by which the command arrived
+
 void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
 {
-    if (command == "on" || command == "off") {
-        // Change of upload enable state only
-        bool state;
-        if (command == "on") {
-            state = true;
-        } else {
-            state = false;
+    bool state;
+    String spec;
+    bool enable_with_spec = false;
+
+    if (cmdparse::ParseOnOff(cmdparse::FirstWord(command, spec), state)) {
+        if (spec.length() == 0) {
+            // Change of upload enable state only
+            logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, state);
+            ConfirmChange(src);
+            return;
         }
-        logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, state);
-        return;
+        if (!state) {
+            // If the command is "upload off", we don't expect further parameters.
+            EmitMessage("WARN: upload off should have no additional parameters (but upload is disabled).\n", src);
+            logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, false);
+            return;
+        }
+        enable_with_spec = true;
+    } else {
+        spec = command;
     }
 
-    // Note that anything like "upload on x y" will drop through since the test is for equivalence above,
-    // but "upload off" should just set the enable state and not expect further parameters.
-    if (command.startsWith("off")) {
-        // If the command is "upload off", we don't expect further parameters, so we can return early.
-        EmitMessage("WARN: upload off should have no additional parameters (but upload is disabled).\n", src);
-        logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, false);
-        return;
-    }
-
-    int addr_position = 0; // Address should be first in the command, but this helps clarity below.
-    if (command.startsWith("on")) {
-        // If we fell through here for a combination enable and specification, then we need to skip the
-        // enable command before looking for the address.
-        addr_position = command.indexOf(' ', 1) + 1;
-    }
-    int port_position = command.indexOf(' ', addr_position) + 1;
-    int timeout_position = command.indexOf(' ', port_position) + 1;
-    int interval_position = command.indexOf(' ', timeout_position) + 1;
-    int duration_position = command.indexOf(' ', interval_position) + 1;
-
-    if (port_position == 0 || timeout_position == 0 || interval_position == 0 || duration_position == 0) {
-        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: malformed upload specification; see syntax for details.\n");
-        return;
-    }
-    String addr(command.substring(addr_position, port_position-1));
-    String port(command.substring(port_position, timeout_position-1));
-    String timeout(command.substring(timeout_position, interval_position-1));
-    String interval(command.substring(interval_position, duration_position-1));
-    String duration(command.substring(duration_position));
-
-    // We need to check that the components of the specification are valid, although we can't do much
+    // The specification has exactly five components, which need to be valid, although we can't do much
     // about the address.
-    long port_value = port.toInt();
-    float timeout_value = timeout.toFloat(),
-          interval_value = interval.toFloat(),
-          duration_value = duration.toFloat();
-    
-    if (port_value <= 0 || port_value > 65535 || timeout_value <= 0.0 || interval_value <= 0.0 || duration_value <= 0.0) {
+    String addr, rest(spec), tail;
+    String fields[4];
+    addr = cmdparse::FirstWord(rest, tail);
+    rest = tail;
+    for (int i = 0; i < 4; ++i) {
+        fields[i] = cmdparse::FirstWord(rest, tail);
+        rest = tail;
+    }
+    uint32_t port_value;
+    float timeout_value, interval_value, duration_value;
+    if (addr.length() == 0 || rest.length() > 0 ||
+        !cmdparse::ParseUInt(fields[0], port_value, 1, 65535) ||
+        !cmdparse::ParsePositiveFloat(fields[1], timeout_value) ||
+        !cmdparse::ParsePositiveFloat(fields[2], interval_value) ||
+        !cmdparse::ParsePositiveFloat(fields[3], duration_value)) {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: malformed upload specification; see syntax for details.\n");
         return;
     }
@@ -424,5 +423,8 @@ void SerialCommand::ConfigureUpload(String const& command, CommandSource src)
         timeout_value
     };
     logger::LoggerConfig.SetUploadParams(upload_params);
+    if (enable_with_spec) {
+        logger::LoggerConfig.Enable(logger::Configuration::Enables::UPLOADS, true);
+    }
     ConfirmChange(src);
 }

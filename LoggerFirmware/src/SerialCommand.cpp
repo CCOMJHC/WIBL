@@ -141,7 +141,9 @@ void SerialCommand::ProcessCommand(void)
             String cmd(m_serialBuffer.Contents());
             m_serialBuffer.Reset();
             if (m_passThrough) {
-                if (cmd.startsWith("passthrough")) {
+                String trimmed(cmd);
+                trimmed.trim();
+                if (trimmed == "passthrough") {
                     ConfigurePassthrough("off", CommandSource::SerialPort);
                 } else {
                     Serial1.print(cmd);

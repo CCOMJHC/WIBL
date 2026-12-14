@@ -125,6 +125,50 @@ CHECKS = [
     ("configure on bridge 66000", [r"UDP bridge port is not valid"], []),
     ("configure on bridge x", [r"UDP bridge port is not valid"], []),
     ("configure on bridge 500", [r"UDP bridge port is not valid"], []),
+    # Group 2: whole-word matching of keywords and sub-commands
+    ("echo onx", [r"echo can be turned 'on' or 'off' only"], []),
+    ("echo on x", [r"echo can be turned 'on' or 'off' only"], []),
+    ("echo on", [], [r"ERR"]),
+    ("configure onx imu", [r"'on' or 'off' only"], []),
+    ("configure on imux", [r"logger name not recognised"], []),
+    ("configure on imu extra", [r"unexpected parameters after logger name"], []),
+    ("configure on bridgex 2000", [r"logger name not recognised"], []),
+    ("configure off imu", [], [r"ERR"]),
+    ("setup", [r'"imu": false'], []),
+    ("configure on imu", [], [r"ERR"]),
+    ("setup", [r'"imu": true'], []),
+    ("auth tokenx abc", [r"must contain 'token' or 'cert'"], []),
+    ("auth certificate abc", [r"must contain 'token' or 'cert'"], []),
+    ("upload office.example.com 443 5 60 30", [], [r"ERR"]),
+    ("upload", [r"with URL https://office\.example\.com:443/, connection timeout 5\.00s"], []),
+    ("upload online.example.org 8443 5 60 30", [], [r"ERR"]),
+    ("upload", [r"with URL https://online\.example\.org:8443/"], []),
+    ("upload off", [], [r"ERR"]),
+    ("upload", [r"Upload is off"], []),
+    ("upload on", [], [r"ERR"]),
+    ("upload", [r"Upload is on"], []),
+    ("upload off", [], [r"ERR"]),
+    ("upload on office.example.com 443 5 60 30", [], [r"ERR"]),
+    ("upload", [r"Upload is on with URL https://office\.example\.com:443/"], []),
+    ("upload off extra", [r"WARN: upload off should have no additional parameters"], []),
+    ("upload", [r"Upload is off"], []),
+    ("upload 1.2.3.4 443 5x 60 30", [r"malformed upload specification"], []),
+    ("upload 1.2.3.4 0 5 60 30", [r"malformed upload specification"], []),
+    ("upload 1.2.3.4 65536 5 60 30", [r"malformed upload specification"], []),
+    ("upload 1.2.3.4 443 5 60", [r"malformed upload specification"], []),
+    ("upload 1.2.3.4 443 5 60 30 extra", [r"malformed upload specification"], []),
+    ("upload on 1.2.3.4 443 0 60 30", [r"malformed upload specification"], []),
+    ("upload", [r"Upload is off"], []),
+]
+
+# Checks that change the stored lists (algorithms); only run if those lists are empty to start with
+STORE_CHECKS = [
+    ("algorithm nonexistent x", [], [r"ERR"]),
+    ("algorithm", [r'"count": 1', r"nonexistent"], []),
+    ("algorithm none extra", [r"takes no parameters"], []),
+    ("algorithm", [r'"count": 1'], []),
+    ("algorithm none", [r'"count": 0'], []),
+    ("algorithm", [r'"count": 0'], []),
 ]
 
 SECRET_JSON = re.compile(r'("[^"]*(?:pass|token|cert|psk|secret)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*"', re.I)
@@ -271,8 +315,13 @@ def run_checks(args):
     if backup is None:
         sys.exit("Could not read the current configuration to back it up; not running checks.")
     failures = 0
+    checks = list(CHECKS)
+    if all(re.search(r'"count": 0', chan.run(q)["output"]) for q in ("algorithm",)):
+        checks += STORE_CHECKS
+    else:
+        print("Skipping checks that change the algorithm list: it is not empty.")
     try:
-        for cmd, must, mustnot in CHECKS:
+        for cmd, must, mustnot in checks:
             out = chan.run(cmd)["output"]
             problems = ["missing /%s/" % r for r in must if not re.search(r, out)]
             problems += ["unexpected /%s/" % r for r in mustnot if re.search(r, out)]
@@ -290,7 +339,7 @@ def run_checks(args):
         for d in diffs:
             print("   " + d)
         chan.close()
-    print("\n%d of %d checks failed" % (failures, len(CHECKS)))
+    print("\n%d of %d checks failed" % (failures, len(checks)))
     return 1 if failures else 0
 
 
