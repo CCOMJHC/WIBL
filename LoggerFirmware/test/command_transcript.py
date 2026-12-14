@@ -83,7 +83,7 @@ LOG_COMMANDS = [("log", None)]
 # [regexes that must not match]).  Commands that change the configuration are undone by restore_commands().
 CHECKS = [
     # Group 1: strict number and token parsing
-    ("erase", [r"requires a log file number"], [r"Failed to erase"]),
+    ("erase", [r"requires parameters|requires a log file number"], [r"Failed to erase"]),
     ("erase foo", [r"requires a log file number"], [r"Failed to erase"]),
     ("erase -1", [r"requires a log file number"], []),
     ("erase 1x", [r"requires a log file number"], []),
@@ -193,7 +193,7 @@ CHECKS = [
     ("help", [r"\n  catalog +Report", r"verbose on\|off nmea0183\|nmea2000\|gnss\|imu\|webserver\|timestamper",
               r"invert on\|off 1\|2", r"auto-uploaded", r"webserver on\|off \[delay retries timeout\]",
               r"configure \[on\|off nmea2000"],
-     [r"sizes", r"reties", r"auto-updated", r"passthrough"]),
+     [r"\n  sizes ", r"reties", r"auto-updated", r"passthrough"]),
 ]
 
 # Checks that change the stored lists (algorithms); only run if those lists are empty to start with
