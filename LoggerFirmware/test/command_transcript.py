@@ -12,7 +12,8 @@ with differences that are known to be intentional marked as such.
 
 Safety: the list contains only commands that are harmless on both old and new firmware (in particular,
 nothing that relied on the old prefix matching to do something destructive).  With --mutating, commands that
-change the configuration are also run, and the original configuration is restored at the end (via "setup").
+change the configuration are also run, and the original values are restored at the end (shipname, uniqueid,
+mdns, speed, webserver, upload, and the IMU enable; everything else the tool does not change).
 Passwords, tokens, and certificates are redacted from saved transcripts.
 """
 
@@ -185,6 +186,33 @@ def extract_json(text):
     return None
 
 
+def restore_commands(b):
+    """Commands that return everything the mutating tier changes to the values in the backup \
+(the full configuration is too long to send back with "setup" over a serial command line)."""
+    en, st, up = b["enable"], b["wifi"]["station"], b["upload"]
+    onoff = lambda flag: "on" if flag else "off"
+    return [
+        "shipname " + b["shipname"],
+        "uniqueid " + b["uniqueID"],
+        "mdns " + st["mdns"],
+        "speed 1 %d" % b["baudrate"]["port1"],
+        "webserver %s %d %d %d" % (onoff(en["webserver"]), st["delay"], st["retries"], st["timeout"]),
+        "upload %s %d %g %g %g" % (up["server"], up["port"], up["timeout"], up["interval"], up["duration"]),
+        "upload " + onoff(en["upload"]),
+        "configure %s imu" % onoff(en["imu"]),
+    ]
+
+
+def config_differences(a, b, path=""):
+    """List differences between two configurations, ignoring secrets"""
+    if re.search(r"pass|token|cert|psk|secret", path, re.I):
+        return []
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [d for k in sorted(set(a) | set(b))
+                for d in config_differences(a.get(k), b.get(k), path + "/" + k)]
+    return [] if a == b else ["%s: %r -> %r" % (path, a, b)]
+
+
 def record(args):
     if args.serial:
         chan = SerialChannel(args.serial, args.baud, args.idle, args.max, args.chunk, args.settle)
@@ -198,10 +226,7 @@ def record(args):
         backup = extract_json(chan.run("setup")["output"])
         if backup is None:
             sys.exit("Could not read the current configuration to back it up; not running mutating commands.")
-        size = len(json.dumps(backup, separators=(',', ':')))
-        print("Backed up configuration (%d bytes compact)." % size)
-        if args.serial and size > 900:
-            print("WARNING: configuration is too long to restore reliably over the 1024-byte serial command buffer.")
+        print("Backed up configuration.")
         commands = commands + MUTATING + (SERIAL_ONLY_MUTATING if args.serial else [])
     results = []
     try:
@@ -214,9 +239,12 @@ def record(args):
                                  "%d chars" % len(r["output"])))
     finally:
         if backup is not None:
-            chan.run("setup " + json.dumps(backup, separators=(',', ':')))
-            check = extract_json(chan.run("setup")["output"])
-            print("Restored configuration: %s" % ("verified" if check == backup else "MISMATCH, check manually!"))
+            for cmd in restore_commands(backup):
+                chan.run(cmd)
+            diffs = config_differences(backup, extract_json(chan.run("setup")["output"]))
+            print("Restored configuration: %s" % ("verified" if not diffs else "MISMATCH, check manually!"))
+            for d in diffs:
+                print("   " + d)
         chan.close()
     json.dump({"channel": "serial" if args.serial else "http", "results": results}, open(args.out, "w"), indent=1)
     print("Saved %d transcripts to %s" % (len(results), args.out))
@@ -228,13 +256,39 @@ VOLATILE = [
     (re.compile(r'(Current Heap: )\d+ B total, free: \d+ B, low-water: \d+ B, biggest chunk: \d+ B'),
      r'\1N B total, free: N B, low-water: N B, biggest chunk: N B'),
     (re.compile(r'(Elapsed time count )\d+'), r'\1N'),
-    (re.compile(r'(Unix timestamp )\d+( s \()[^)]*\)'), r'\1N\2D)'),
+    (re.compile(r'(Unix timestamp )[\d.]+( s \()[^)]*\)'), r'\1N\2D)'),
+    (re.compile(r'^\d+$', re.M), 'N'),                      # e.g., file counts
+    (re.compile(r'(Log Number: )\d+'), r'\1N'),
+    (re.compile(r'raw\d+\.wbl'), 'rawN.wbl'),
     (re.compile(r'"(?:[^"]*(?:time|elapsed|uptime|heap|free|rate|cycle|millis|rssi|count)[^"]*)"\s*:\s*[-\d.]+',
                 re.I), lambda m: re.sub(r'[-\d.]+$', 'N', m.group(0))),
     (re.compile(r'"(?:[^"]*(?:time|elapsed|uptime|date)[^"]*)"\s*:\s*"[^"]*"', re.I),
      lambda m: re.sub(r':\s*"[^"]*"$', ': "T"', m.group(0))),
     (re.compile(r'Found (?:console|WiFi) command: ".*"'), lambda m: m.group(0)),
 ]
+
+
+# Output that depends on the live data stream: compare only the structure of the JSON, not the values
+STRUCTURAL = {"status", "sizes", "catalog"}
+# Output that is just a stream of diagnostics or history: not compared
+VOLATILE_OUTPUT = {"log", "verbose on timestamper"}
+
+
+def skeleton(x):
+    if isinstance(x, dict):
+        return {k: skeleton(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return sorted({json.dumps(skeleton(e), sort_keys=True) for e in x})
+    if isinstance(x, bool) or x is None:
+        return x
+    return "num" if isinstance(x, (int, float)) else "str"
+
+
+def structure(text):
+    doc = extract_json(text)
+    if doc is None:
+        return normalise(text)
+    return normalise(text[:text.index('{')]) + json.dumps(skeleton(doc), indent=1, sort_keys=True)
 
 
 def normalise(text):
@@ -255,7 +309,11 @@ def compare(args):
             n_unexpected += 1
             continue
         ra, rb = am[cmd], bm[cmd]
-        ta, tb = normalise(ra["output"]), normalise(rb["output"])
+        if cmd in VOLATILE_OUTPUT:
+            n_same += 1
+            continue
+        norm = structure if cmd in STRUCTURAL else normalise
+        ta, tb = norm(ra["output"]), norm(rb["output"])
         if ta == tb and ra.get("status") == rb.get("status"):
             n_same += 1
             continue
