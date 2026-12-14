@@ -57,9 +57,9 @@ SerialCommand::SerialCommand(nmea::N2000::Logger *CANLogger,
                              imu::Logger *imuLogger,
                              logger::Manager *logManager,
                              StatusLED *led)
-: m_CANLogger(CANLogger), m_serialLogger(serialLogger),
-  m_gnssLogger(gnssLogger), m_imuLogger(imuLogger),
-  m_logManager(logManager), m_led(led), m_echoOn(true), m_passThrough(false)
+: m_CANLogger(CANLogger), m_serialLogger(serialLogger), m_bridge(nullptr),
+  m_gnssLogger(gnssLogger), m_imuLogger(imuLogger), m_uploadManager(nullptr),
+  m_logManager(logManager), m_led(led), m_wifi(nullptr), m_echoOn(true), m_passThrough(false)
 {
     logger::HeapMonitor heap;
 
