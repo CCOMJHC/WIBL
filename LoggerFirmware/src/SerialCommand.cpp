@@ -58,7 +58,7 @@ SerialCommand::SerialCommand(nmea::N2000::Logger *CANLogger,
                              StatusLED *led)
 : m_CANLogger(CANLogger), m_serialLogger(serialLogger), m_bridge(nullptr),
   m_gnssLogger(gnssLogger), m_imuLogger(imuLogger), m_uploadManager(nullptr),
-  m_logManager(logManager), m_led(led), m_wifi(nullptr), m_echoOn(true), m_passThrough(false)
+  m_logManager(logManager), m_led(led), m_wifi(nullptr), m_echoOn(true), m_passThrough(false), m_serialOverflow(false)
 {
     logger::HeapMonitor heap;
 
@@ -128,18 +128,23 @@ String SerialCommand::SoftwareVersion(void)
 
 void SerialCommand::ProcessCommand(void)
 {
-    if (Serial.available() > 0) {
+    // Take a limited number of characters at a time, and stop at the end of a command, so that this doesn't
+    // block the rest of the system, but still keeps up with the serial input (which has a small buffer, and
+    // therefore overruns if it is only read one character per pass through the main loop).
+    for (int budget = 128; budget > 0 && Serial.available() > 0; --budget) {
         int c = Serial.read();
         if (m_echoOn) Serial.printf("%c", c);
         if (c == '\b') {
             // Delete (or at least backspace) character
             m_serialBuffer.RemoveLastCharacter();
-        } else {
-            m_serialBuffer.AddCharacter(c);
+        } else if (!m_serialBuffer.AddCharacter(c)) {
+            m_serialOverflow = true;
         }
         if (c == '\n') {
             String cmd(m_serialBuffer.Contents());
             m_serialBuffer.Reset();
+            bool overflow = m_serialOverflow;
+            m_serialOverflow = false;
             if (m_passThrough) {
                 String trimmed(cmd);
                 trimmed.trim();
@@ -148,20 +153,20 @@ void SerialCommand::ProcessCommand(void)
                 } else {
                     Serial1.print(cmd);
                 }
+            } else if (overflow) {
+                // Executing the start of a long command would be worse than useless, so drop it
+                Serial.printf("ERR: command too long (the maximum is %d characters); ignored.\n", m_serialBuffer.MaxLength() - 2);
             } else {
                 cmd.trim();
-                
-                Serial.printf("Found console command: \"%s\"\n", cmd.c_str());
-
                 Execute(cmd, CommandSource::SerialPort);
             }
+            break;
         }
     }
     m_wifi->RunLoop();
     String cmd = m_wifi->ReceivedString();
     if (cmd.length() != 0) {
         cmd.trim();
-        Serial.printf("Found WiFi command: \"%s\"\n", cmd.c_str());
         Execute(cmd, CommandSource::WirelessPort);
         m_wifi->TransmitMessages();
     }

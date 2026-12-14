@@ -108,7 +108,8 @@ private:
 
     /// \brief Flags for entries in the command table
     enum CommandFlags : uint8_t {
-        CMD_HIDDEN = 0x01   ///< Command is valid, but not listed by the help command
+        CMD_HIDDEN = 0x01,  ///< Command is valid, but not listed by the help command
+        CMD_SECRET = 0x02   ///< Parameters may contain secrets, so are not echoed to the console
     };
 
     /// \struct CommandDef
@@ -142,6 +143,7 @@ private:
     logger::IncBuffer   m_serialBuffer; ///< Space to assemble serial commands that doesn't block runtime
     bool                m_echoOn;       ///< Flag: indicate that characters from serial should be echoed back
     bool                m_passThrough;  ///< Flag: indicate that strings should be passed through to NMEA0183 transmit
+    bool                m_serialOverflow;///< Flag: the serial command being assembled is too long for the buffer
 
     /// \brief Print the console log on the output stream(s)
     void ReportConsoleLog(CommandSource src);

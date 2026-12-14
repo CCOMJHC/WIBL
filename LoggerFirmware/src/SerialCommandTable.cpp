@@ -50,7 +50,7 @@ const SerialCommand::CommandDef SerialCommand::s_commands[] = {
     {"algorithm", &SerialCommand::ReportAlgRequests, &SerialCommand::ConfigureAlgRequest, 0,
      "algorithm [name params | none]",
      "Add (or report) an algorithm request to the cloud processing."},
-    {"auth", &SerialCommand::GetAuthorisation, &SerialCommand::SetAuthorisation, 0,
+    {"auth", &SerialCommand::GetAuthorisation, &SerialCommand::SetAuthorisation, CMD_SECRET,
      "auth [cert|token data]",
      "Set or report the upload authentication information."},
     {"catalog", &SerialCommand::ReportCatalog, nullptr, 0,
@@ -80,7 +80,7 @@ const SerialCommand::CommandDef SerialCommand::s_commands[] = {
     {"invert", nullptr, &SerialCommand::ConfigureSerialPortInvert, 0,
      "invert on|off 1|2",
      "Invert polarity of RS-422 input on port 1|2 (until the next reboot)."},
-    {"lab defaults", &SerialCommand::ReportLabDefaults, &SerialCommand::SetLabDefaults, 0,
+    {"lab defaults", &SerialCommand::ReportLabDefaults, &SerialCommand::SetLabDefaults, CMD_SECRET,
      "lab defaults [specification]",
      "Report, or set, lab default configuration in JSON format."},
     {"lab reset", &SerialCommand::ResetLabDefaults, nullptr, 0,
@@ -104,7 +104,7 @@ const SerialCommand::CommandDef SerialCommand::s_commands[] = {
     {"passthrough", &SerialCommand::EnablePassthrough, nullptr, CMD_HIDDEN,
      "passthrough",
      "[Debug] Pass serial input through to NMEA0183 output."},
-    {"password", &SerialCommand::GetWiFiPassword, &SerialCommand::SetWiFiPassword, 0,
+    {"password", &SerialCommand::GetWiFiPassword, &SerialCommand::SetWiFiPassword, CMD_SECRET,
      "password ap|station [wifi-password]",
      "Set the WiFi password."},
     {"pgn", &SerialCommand::ReportNMEABinaries, &SerialCommand::AddNMEABinary, 0,
@@ -116,7 +116,7 @@ const SerialCommand::CommandDef SerialCommand::s_commands[] = {
     {"scales", &SerialCommand::ReportScalesElement, nullptr, 0,
      "scales",
      "Report any registered sensor-specific scale factors."},
-    {"setup", &SerialCommand::ReportConfiguration, &SerialCommand::SetupLogger, 0,
+    {"setup", &SerialCommand::ReportConfiguration, &SerialCommand::SetupLogger, CMD_SECRET,
      "setup [json-specification]",
      "Report the configuration of the logger, or set it, using JSON specifications."},
     {"shipname", &SerialCommand::ReportShipname, &SerialCommand::SetShipname, 0,
@@ -210,18 +210,27 @@ void SerialCommand::Syntax(CommandSource src)
 /// since it doesn't check for differences in case, etc.  The expectation is that commands either come
 /// from developers, or through an app, and therefore it shouldn't need to be particularly strong.
 ///
+/// The command is reported on the serial console, except for the parameters of commands that can contain secrets.
+///
 /// \param cmd  String with the user command to execute.
 /// \param src      Stream by which the command arrived
 
 void SerialCommand::Execute(String const& cmd, CommandSource src)
 {
     char const *text = cmd.c_str();
+    char const *origin = (src == CommandSource::SerialPort) ? "console" : "WiFi";
 
     for (size_t i = 0; i < s_commandCount; ++i) {
         CommandDef const& def = s_commands[i];
         size_t name_length = strlen(def.name);
         if (strncmp(text, def.name, name_length) != 0 || (text[name_length] != '\0' && text[name_length] != ' ')) {
             continue;
+        }
+        if (text[name_length] != '\0' && (def.flags & CMD_SECRET)) {
+            // Don't copy things like passwords, tokens, and whole configurations to the console
+            Serial.printf("Found %s command: \"%s <parameters not shown>\"\n", origin, def.name);
+        } else {
+            Serial.printf("Found %s command: \"%s\"\n", origin, text);
         }
         if (text[name_length] == '\0') {
             if (def.query != nullptr) {
@@ -238,5 +247,6 @@ void SerialCommand::Execute(String const& cmd, CommandSource src)
         }
         return;
     }
+    Serial.printf("Found %s command: \"%s\"\n", origin, text);
     Fail(src, WiFiAdapter::HTTPReturnCodes::NOTFOUND, "ERR: command not recognised: \"" + cmd + "\".\n");
 }

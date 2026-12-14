@@ -52,7 +52,7 @@ ERRORS = [
     ("invert", "missing parameters reported by dispatcher"), ("invert maybe 1", None),
     ("speed", "missing parameters reported by dispatcher"), ("speed 3 9600", None), ("speed 1 100", None),
     ("speed 1 999999", None),
-    ("ssid foo", None), ("password foo bar12345", None), ("password ap short", None), ("mdns x", None),
+    ("ssid foo", None), ("password foo bar12345", "parameters of secret commands not echoed to console"), ("password ap short", "parameters of secret commands not echoed to console"), ("mdns x", None),
     ("wireless", "missing parameters reported by dispatcher"), ("wireless bogus", "newline added to message"),
     ("configure maybe", None), ("configure on bogus", None),
     ("webserver bogus", None), ("webserver on 0 0 0", "message text for non-integer parameters"), ("webserver on 1000 1 1", None),
@@ -179,6 +179,14 @@ CHECKS = [
     ("verbose on", [r"verbose subsystem \|\| not recognised"], []),
     ("wireless bogus", [r"wireless management command not recognised\.\n"], []),
     ("led bogus", [r"LED status command not recognised\."], []),
+    # Group 6: input handling, and secrets
+    ("password apple secret123", [r'Found console command: "password <parameters not shown>"'],
+     [r'Found console command: "password apple']),
+    ("auth bogus abc", [r'Found console command: "auth <parameters not shown>"'], [r'Found console command: "auth bogus']),
+    ("setup {bad json", [r'Found console command: "setup <parameters not shown>"', r"Error accepting configuration"], []),
+    ("heap", [r'Found console command: "heap"'], []),
+    ("heap " + "x" * 1100, [r"command too long"], [r"Found console command"]),
+    ("heap", [r"Current Heap"], []),
     # Group 4: retired commands, and help text
     ("sizes", [r"command not recognised"], []),
     ("webserver debug on", [r"can be configured 'on' or 'off'"], []),
