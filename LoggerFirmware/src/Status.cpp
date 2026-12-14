@@ -130,27 +130,29 @@ JsonDocument CurrentStatus(logger::Manager *m)
     return status;
 }
 
-JsonDocument GenerateJSON(String const& source)
+/// Convert a string to a JSON document.  The document grows as required, so if the conversion runs out of
+/// memory, then trying again would not help; this is reported (along with any other failure) by returning a
+/// document with an "error" element rather than the contents of the string.
+///
+/// @param source   String containing the (minified) JSON
+/// @param ok       Output (if not null): true if the string was converted, false if the result is an error document
+/// @return The JSON document, or an error document
+
+JsonDocument GenerateJSON(String const& source, bool *ok)
 {
-    bool done = false;
-    DeserializationError err;
-    while (!done) {
-        JsonDocument doc;
-        if ((err = deserializeJson(doc, source)) == DeserializationError::NoMemory) {
-            done = false;
-        } else if (err == DeserializationError::Ok) {
-            return doc;
-        } else {
-            done = true;
-        }
-    }
-    // If we get to here, then something went wrong on the deserialisation so we need
-    // to report that to the end user.  This really shouldn't happen, because the
-    // internal JSON should always be well formed, but ...
     JsonDocument doc;
-    doc["error"]["message"] = String("failed to render internal string to JSON for transaction");
-    doc["error"]["detail"] = err.c_str();
-    return doc;
+    DeserializationError err = deserializeJson(doc, source);
+    if (err == DeserializationError::Ok) {
+        if (ok != nullptr) *ok = true;
+        return doc;
+    }
+    // Something went wrong on the deserialisation so we need to report that to the end user.  This
+    // really shouldn't happen for the internal JSON, which should always be well formed, but ...
+    if (ok != nullptr) *ok = false;
+    JsonDocument error_doc;
+    error_doc["error"]["message"] = String("failed to render string to JSON for transaction");
+    error_doc["error"]["detail"] = err.c_str();
+    return error_doc;
 }
 
 }

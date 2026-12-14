@@ -58,13 +58,11 @@ SerialCommand::SerialCommand(nmea::N2000::Logger *CANLogger,
                              StatusLED *led)
 : m_CANLogger(CANLogger), m_serialLogger(serialLogger), m_bridge(nullptr),
   m_gnssLogger(gnssLogger), m_imuLogger(imuLogger), m_uploadManager(nullptr),
-  m_logManager(logManager), m_led(led), m_wifi(nullptr), m_echoOn(true), m_passThrough(false), m_serialOverflow(false)
+  m_logManager(logManager), m_led(led), m_wifi(nullptr), m_serialBuffer(1024), m_echoOn(true), m_passThrough(false), m_serialOverflow(false)
 {
     logger::HeapMonitor heap;
 
     Serial.printf("DBG: Before SerialCommand setup, heap free = %ld B\n", heap.CurrentSize());
-
-    m_serialBuffer.ResetLength(1024);
 
     // WiFi always gets created, since we'll need it eventually to get data off.  The only question is
     // whether it gets started when the system first somes up or not.
@@ -273,8 +271,8 @@ void SerialCommand::ConfirmChange(CommandSource src, char const *serial_msg, boo
 /// Generate a message on the output stream associated with the given source, with
 /// the message in JSON format.  This often happens with metadata, configuration,
 /// and status information.  The code decodes the JSON, which de facto validates
-/// the JSON string.  Deserialisation errors are reported with a single message on
-/// the appropriate output stream (on WiFi, this is JSON with a "messages" tag).
+/// the JSON string.  If the string can't be decoded, then a JSON document with an "error" element is sent
+/// instead (and, on WiFi, the status code for the response is set to bad request).
 ///
 /// @param source   JSON document, stringified.
 /// @param chan     Input channel on which the command arrived
@@ -286,8 +284,12 @@ bool SerialCommand::EmitJSON(String const& source, CommandSource chan)
         EmitMessage("No data in JSON.\n", chan);
         return false;
     }
-    EmitJSON(logger::status::GenerateJSON(source), chan);
-    return true;
+    bool ok;
+    EmitJSON(logger::status::GenerateJSON(source, &ok), chan);
+    if (!ok && chan == CommandSource::WirelessPort) {
+        m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+    }
+    return ok;
 }
 
 /// Generate a message on the output stream associated with the given source, with
