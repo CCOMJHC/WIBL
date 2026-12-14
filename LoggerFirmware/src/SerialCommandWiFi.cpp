@@ -36,23 +36,33 @@
 #include "IMULogger.h"
 #include "DataMetrics.h"
 #include "Status.h"
+#include "CommandParsing.h"
 
-/// Specify the SSID string to use for the WiFi interface.
+/// Specify the SSID string to use for the WiFi interface.  The first word of the parameters has to be
+/// "ap" or "station" to say which SSID is being set, and the rest of the string (which can contain spaces)
+/// is the SSID, which must be between 1 and 32 characters long.
 ///
-/// \param ssid SSID to use for the WiFi, when activated
+/// \param params   String containing "ap" or "station", and the SSID to use for the WiFi, when activated
+/// \param src      Stream by which the command arrived
 
 void SerialCommand::SetWiFiSSID(String const& params, CommandSource src)
 {
-    int position = params.indexOf(" ") + 1;
-    String ssid = params.substring(position);
-    if (params.startsWith("ap")) {
-        logger::LoggerConfig.SetWiFiSSID(logger::Configuration::ACCESSPOINT, ssid);
-    } else if (params.startsWith("station")) {
-        logger::LoggerConfig.SetWiFiSSID(logger::Configuration::STATION, ssid);
+    String ssid;
+    String which(cmdparse::FirstWord(params, ssid));
+    logger::Configuration::WiFi mode;
+    if (which == "ap") {
+        mode = logger::Configuration::ACCESSPOINT;
+    } else if (which == "station") {
+        mode = logger::Configuration::STATION;
     } else {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi SSID must specify 'ap' or 'station' as first parameter.\n");
         return;
     }
+    if (ssid.length() < 1 || ssid.length() > 32) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi SSID must be in range [1,32] characters.\n");
+        return;
+    }
+    logger::LoggerConfig.SetWiFiSSID(mode, ssid);
     ConfirmChange(src, nullptr, true);
 }
 
@@ -76,24 +86,27 @@ void SerialCommand::GetWiFiSSID(CommandSource src)
 /// Specify the password to use for clients attempting to connect to the WiFi access
 /// point offered by the module.
 ///
-/// \param password Pre-shared password to expect from the client
+/// \param params   String containing "ap" or "station", and the pre-shared password to expect from the client
+/// \param src      Stream by which the command arrived
 
 void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
 {
-    int position = params.indexOf(" ") + 1;
-    String password = params.substring(position);
-    if (password.length() < 8 || password.length() > 64) {
-        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi password must be in range [8,64] characters.\n");
-        return;
-    }
-    if (params.startsWith("ap")) {
-        logger::LoggerConfig.SetWiFiPassword(logger::Configuration::ACCESSPOINT, password);
-    } else if (params.startsWith("station")) {
-        logger::LoggerConfig.SetWiFiPassword(logger::Configuration::STATION, password);
+    String password;
+    String which(cmdparse::FirstWord(params, password));
+    logger::Configuration::WiFi mode;
+    if (which == "ap") {
+        mode = logger::Configuration::ACCESSPOINT;
+    } else if (which == "station") {
+        mode = logger::Configuration::STATION;
     } else {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi password must specify 'ap' or 'station' as first parameter.\n");
         return;
     }
+    if (password.length() < 8 || password.length() > 64) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: WiFi password must be in range [8,64] characters.\n");
+        return;
+    }
+    logger::LoggerConfig.SetWiFiPassword(mode, password);
     ConfirmChange(src, nullptr, true);
 }
 
@@ -222,56 +235,59 @@ void SerialCommand::ReportWebserverConfig(CommandSource src)
 /// for station bring-up and retries for joining an existing network before reverting to
 /// "safe" mode, bringing up a soft access point.
 ///
-/// \param params String containing the delay between join tries (seconds) and retries (int)
+/// The command is "on" or "off", optionally followed by all three of the delay between join tries (1-600 seconds),
+/// the number of retries (1-100), and the timeout for a join attempt (1-60 seconds).  If the join parameters are
+/// not given, the existing ones are kept.
+///
+/// \param params String containing "on" or "off", and optionally delay, retries, and timeout
+/// \param src    Stream by which the command arrived
 /// \return N/A
 
 void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
 {
     bool state;
+    String rest;
+    String keyword(cmdparse::FirstWord(params, rest));
 
     // Configuring the web-server into debug mode is not in the public syntax list, and generally
     // isn't something that you want to do unless you really know what you're doing.  That being
     // said, it isn't forbidden...
-    if (params.startsWith("debug")) {
-        int action_position = params.indexOf(' ') + 1;
-        String action = params.substring(action_position);
-        if (action == "on") {
+    if (keyword == "debug") {
+        if (rest == "on") {
             m_wifi->SetVerbose(true);
-        } else if (action == "off") {
+        } else if (rest == "off") {
             m_wifi->SetVerbose(false);
         } else {
-            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver debug can only be set 'on' or 'off.\n");
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver debug can only be set 'on' or 'off'.\n");
         }
         return;
     }
-    if (params.startsWith("on")) {
-        state = true;
-    } else if (params.startsWith("off")) {
-        state = false;
-    } else {
+    if (!cmdparse::ParseOnOff(keyword, state)) {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver can be configured 'on' or 'off' on boot only.\n");
         return;
     }
-    int delay_position = params.indexOf(' ') + 1;
-    int retries_position = params.indexOf(' ', delay_position) + 1;
-    int timeout_position = params.indexOf(' ', retries_position) + 1;
-
-    String station_delay_str = params.substring(delay_position, retries_position-1);
-    String station_retries_str = params.substring(retries_position, timeout_position-1);
-    String station_timeout_str = params.substring(timeout_position);
-    uint32_t station_delay = station_delay_str.toInt(),
-             station_retries = station_retries_str.toInt(),
-             station_timeout = station_timeout_str.toInt();
-    if (station_delay == 0 || station_retries == 0 || station_timeout == 0) {
-        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver parameters must be non-zero.\n");
-        return;
+    if (rest.length() > 0) {
+        const uint32_t limits[3] = { 600, 100, 60 };   // delay, retries, timeout
+        uint32_t values[3];
+        for (int i = 0; i < 3; ++i) {
+            String tail;
+            String number(cmdparse::FirstWord(rest, tail));
+            rest = tail;
+            if (!cmdparse::ParseUInt(number, values[i], 1, 0xFFFFFFFFUL)) {
+                Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver parameters must be non-zero integers: delay retries timeout.\n");
+                return;
+            }
+            if (values[i] > limits[i]) {
+                Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver parameters out of range.\n");
+                return;
+            }
+        }
+        if (rest.length() > 0) {
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver parameters must be non-zero integers: delay retries timeout.\n");
+            return;
+        }
+        logger::LoggerConfig.SetWiFiJoinParams(values[1], values[0], values[2]);
     }
-    if (station_delay > 600 || station_retries > 100 || station_timeout > 60) {
-        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: webserver parameters out of range.\n");
-        return;
-    }
-
-    logger::LoggerConfig.SetWiFiJoinParams(station_retries, station_delay, station_timeout);
     logger::LoggerConfig.Enable(logger::Configuration::WEBSERVER, state);
     ConfirmChange(src);
 }

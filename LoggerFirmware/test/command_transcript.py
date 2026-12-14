@@ -9,6 +9,7 @@ with differences that are known to be intentional marked as such.
     command_transcript.py record  --serial /dev/cu.usbserial-XXXX --out before.json [--mutating] [--with-log]
     command_transcript.py record  --http 192.168.4.1 --out before-http.json [--mutating]
     command_transcript.py compare before.json after.json
+    command_transcript.py check   --serial /dev/cu.usbserial-XXXX      (new firmware only)
 
 Safety: the list contains only commands that are harmless on both old and new firmware (in particular,
 nothing that relied on the old prefix matching to do something destructive).  With --mutating, commands that
@@ -75,6 +76,56 @@ MUTATING = [
 SERIAL_ONLY_MUTATING = [("echo off", None), ("heap", None), ("echo on", None)]
 
 LOG_COMMANDS = [("log", None)]
+
+# Checks of fixed behaviour, for the "check" mode.  These are only safe on the refactored firmware (some would have
+# done something unintended on the original).  Each is (command, [regexes that must match the output],
+# [regexes that must not match]).  Commands that change the configuration are undone by restore_commands().
+CHECKS = [
+    # Group 1: strict number and token parsing
+    ("erase", [r"requires a log file number"], [r"Failed to erase"]),
+    ("erase foo", [r"requires a log file number"], [r"Failed to erase"]),
+    ("erase -1", [r"requires a log file number"], []),
+    ("erase 1x", [r"requires a log file number"], []),
+    ("erase 99999", [r"Failed to erase log file 99999"], []),
+    ("transfer", [r"requires parameters|requires a log file number"], [r"Transferring"]),
+    ("transfer abc", [r"requires a log file number"], [r"Transferring"]),
+    ("transfer 99999", [r"does not exist|Transferring"], []),
+    ("ssid ap", [r"must be in range \[1,32\]"], []),
+    ("ssid", [], [r"AP SSID: ap\n"]),
+    ("ssid apple x", [r"must specify 'ap' or 'station'"], []),
+    ("ssid ap " + "x" * 33, [r"must be in range \[1,32\]"], []),
+    ("ssid ap TEST AP", [], [r"ERR"]),
+    ("ssid", [r"AP SSID: TEST AP\n"], []),
+    ("password ap", [r"must be in range \[8,64\]"], []),
+    ("password apple secret123", [r"must specify 'ap' or 'station'"], []),
+    ("password station short", [r"must be in range \[8,64\]"], []),
+    ("webserver onx", [r"can be configured 'on' or 'off'"], []),
+    ("webserver on 5 3", [r"non-zero integers"], []),
+    ("webserver on 5 3 10 7", [r"non-zero integers"], []),
+    ("webserver on a b c", [r"non-zero integers"], []),
+    ("webserver on 0 3 10", [r"non-zero integers"], []),
+    ("webserver on 601 3 10", [r"out of range"], []),
+    ("webserver on 5 101 10", [r"out of range"], []),
+    ("webserver on 5 3 61", [r"out of range"], []),
+    ("webserver on 5 3 10", [], [r"ERR"]),
+    ("webserver", [r"Webserver is on with connection delay 5, connection timeout 10, and 3 retries"], []),
+    ("webserver off", [], [r"ERR"]),
+    ("webserver", [r"Webserver is off with connection delay 5, connection timeout 10, and 3 retries"], []),
+    ("invert on 3", [r"serial port must be 1 or 2"], []),
+    ("invert on 0", [r"serial port must be 1 or 2"], []),
+    ("invert on x", [r"serial port must be 1 or 2"], []),
+    ("invert on", [r"serial port must be 1 or 2"], []),
+    ("invert onx 1", [r"bad command"], []),
+    ("speed 1x 9600", [r"serial channel must be in"], []),
+    ("speed 3 9600", [r"serial channel must be in"], []),
+    ("speed 1 96x00", [r"baud rate implausible"], []),
+    ("speed 1 4800 extra", [r"baud rate implausible"], []),
+    ("speed 1 4800", [r"speed set"], [r"ERR"]),
+    ("configure on bridge 70000", [r"UDP bridge port is not valid"], []),
+    ("configure on bridge 66000", [r"UDP bridge port is not valid"], []),
+    ("configure on bridge x", [r"UDP bridge port is not valid"], []),
+    ("configure on bridge 500", [r"UDP bridge port is not valid"], []),
+]
 
 SECRET_JSON = re.compile(r'("[^"]*(?:pass|token|cert|psk|secret)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*"', re.I)
 SECRET_LINE = re.compile(r'^(WiFi (?:AP|Station) Password: ).*$', re.M)
@@ -194,6 +245,7 @@ def restore_commands(b):
     return [
         "shipname " + b["shipname"],
         "uniqueid " + b["uniqueID"],
+        *["ssid %s %s" % (k, v) for k, v in b["wifi"]["ssids"].items() if 1 <= len(v) <= 32],
         "mdns " + st["mdns"],
         "speed 1 %d" % b["baudrate"]["port1"],
         "webserver %s %d %d %d" % (onoff(en["webserver"]), st["delay"], st["retries"], st["timeout"]),
@@ -211,6 +263,35 @@ def config_differences(a, b, path=""):
         return [d for k in sorted(set(a) | set(b))
                 for d in config_differences(a.get(k), b.get(k), path + "/" + k)]
     return [] if a == b else ["%s: %r -> %r" % (path, a, b)]
+
+
+def run_checks(args):
+    chan = SerialChannel(args.serial, args.baud, args.idle, args.max, args.chunk, args.settle)
+    backup = extract_json(chan.run("setup")["output"])
+    if backup is None:
+        sys.exit("Could not read the current configuration to back it up; not running checks.")
+    failures = 0
+    try:
+        for cmd, must, mustnot in CHECKS:
+            out = chan.run(cmd)["output"]
+            problems = ["missing /%s/" % r for r in must if not re.search(r, out)]
+            problems += ["unexpected /%s/" % r for r in mustnot if re.search(r, out)]
+            print("%-4s %s" % ("FAIL" if problems else "ok", cmd[:60]))
+            if problems:
+                failures += 1
+                for p in problems:
+                    print("       " + p)
+                print("       output: " + redact(out).strip().replace("\n", "\n               "))
+    finally:
+        for cmd in restore_commands(backup):
+            chan.run(cmd)
+        diffs = config_differences(backup, extract_json(chan.run("setup")["output"]))
+        print("Restored configuration: %s" % ("verified" if not diffs else "MISMATCH, check manually!"))
+        for d in diffs:
+            print("   " + d)
+        chan.close()
+    print("\n%d of %d checks failed" % (failures, len(CHECKS)))
+    return 1 if failures else 0
 
 
 def record(args):
@@ -348,6 +429,14 @@ def main():
     rec.add_argument("--mutating", action="store_true", help="also run commands that change (then restore) the configuration")
     rec.add_argument("--with-log", action="store_true", help="also run 'log' (can be large)")
     rec.set_defaults(fn=record)
+    chk = sub.add_parser("check", help="run checks of fixed behaviour (new firmware only) over serial")
+    chk.add_argument("--serial", metavar="PORT", required=True)
+    chk.add_argument("--baud", type=int, default=115200)
+    chk.add_argument("--idle", type=float, default=0.8)
+    chk.add_argument("--max", type=float, default=12.0)
+    chk.add_argument("--chunk", type=int, default=16)
+    chk.add_argument("--settle", type=float, default=2.0)
+    chk.set_defaults(fn=run_checks)
     cmp_ = sub.add_parser("compare", help="compare two transcripts")
     cmp_.add_argument("before")
     cmp_.add_argument("after")

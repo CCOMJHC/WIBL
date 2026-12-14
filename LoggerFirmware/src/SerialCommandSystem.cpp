@@ -37,6 +37,7 @@
 #include "IMULogger.h"
 #include "DataMetrics.h"
 #include "Status.h"
+#include "CommandParsing.h"
 
 /// Generate a copy of the console log (/console.log in the root directory of the attached SD card)
 /// on the output serial stream.  This can't be sent to the WiFi web server.
@@ -87,11 +88,14 @@ void SerialCommand::ReportSoftwareVersion(CommandSource src)
 void SerialCommand::EraseLogfile(String const& filenum, CommandSource src)
 {
     bool success = true;
-    long file_num = -1;
+    uint32_t file_num = 0;
     if (filenum == "all") {
         m_logManager->RemoveAllLogfiles();
     } else {
-        file_num = filenum.toInt();
+        if (!cmdparse::ParseUInt(filenum, file_num, 0, 0xFFFFFFFFUL)) {
+            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: erase requires a log file number, or 'all'.\n");
+            return;
+        }
         if (!m_logManager->RemoveLogFile(file_num)) {
             success = false;
         }
@@ -203,10 +207,14 @@ void SerialCommand::TransferLogFile(String const& filenum, CommandSource src)
     String          filename;
     uint32_t        filesize;
     uint16_t        uploadCount;
-    uint32_t        file_number = filenum.toInt();
+    uint32_t        file_number;
     logger::Manager::MD5Hash filehash;
     unsigned long   tx_start, tx_end, tx_duration;
-   
+
+    if (!cmdparse::ParseUInt(filenum, file_number, 0, 0xFFFFFFFFUL)) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: transfer requires a log file number.\n");
+        return;
+    }
     m_logManager->EnumerateLogFile(file_number, filename, filesize, filehash, uploadCount);
     if (filesize == 0) {
         // This implies File Not Found (since all log files have at least the serialiser

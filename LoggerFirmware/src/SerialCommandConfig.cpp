@@ -36,6 +36,7 @@
 #include "IMULogger.h"
 #include "DataMetrics.h"
 #include "Status.h"
+#include "CommandParsing.h"
 
 /// Report the identification string that the user set for the logger.  This is expected to be
 /// a unique ID that can be used to identify the logger, but the firmware does not enforce any
@@ -107,26 +108,27 @@ void SerialCommand::SetShipname(String const& name, CommandSource src)
 /// to reception.   This can be used to compensate for reverse polarity connections on the NMEA0183
 /// inputs, which is a common problem in intallation.
 ///
-/// \param params   Parameters string for the command: on | off <port-number>
+/// The setting is not saved, so it reverts when the logger is rebooted.
+///
+/// \param params   Parameters string for the command: on | off <port-number>, where the port is 1 or 2
 /// \param src      Channel to report information on (Serial, WiFi)
 
 void SerialCommand::ConfigureSerialPortInvert(String const& params, CommandSource src)
 {
     uint32_t    port;
     bool        invert;
+    String      port_str;
     
     if (m_serialLogger == nullptr) {
         EmitMessage("ERR: NMEA0183 logger disabled, cannot run command.\n", src);
         return;
     }
-    if (params.startsWith("on")) {
-        invert = true;
-        port = params.substring(3).toInt();
-    } else if (params.startsWith("off")) {
-        invert = false;
-        port = params.substring(4).toInt();
-    } else {
-        EmitMessage("ERR: bad command; Syntax: invert on|off <port>\n", src);
+    if (!cmdparse::ParseOnOff(cmdparse::FirstWord(params, port_str), invert)) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: bad command; Syntax: invert on|off <port>\n");
+        return;
+    }
+    if (!cmdparse::ParseUInt(port_str, port, 1, 2)) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: serial port must be 1 or 2.\n");
         return;
     }
     m_serialLogger->SetRxInvert(port, invert);
@@ -149,19 +151,13 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
     if (m_serialLogger == nullptr) {
         EmitMessage("WARN: NMEA0183 logger disabled, expect no effect from this command.\n", src);
     }
-    port = params.substring(0,1).toInt();
-    if (port == 1 || port == 2) {
-        if (port == 1)
-            channel = logger::Configuration::N1KPort::PORT1;
-        else
-            channel = logger::Configuration::N1KPort::PORT2;
-    } else {
+    String port_str(cmdparse::FirstWord(params, baud_rate_str));
+    if (!cmdparse::ParseUInt(port_str, port, 1, 2)) {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: serial channel must be in {1,2}.\n");
         return;
     }
-    baud_rate_str = params.substring(2);
-    baud_rate = static_cast<uint32_t>(baud_rate_str.toInt());
-    if (baud_rate < 4800 || baud_rate > 115200) {
+    channel = (port == 1) ? logger::Configuration::N1KPort::PORT1 : logger::Configuration::N1KPort::PORT2;
+    if (!cmdparse::ParseUInt(baud_rate_str, baud_rate, 4800, 115200)) {
         Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: baud rate implausible; ignoring command.\n");
         return;
     }
@@ -214,12 +210,12 @@ void SerialCommand::ConfigureLoggers(String const& params, CommandSource src)
         if (state) {
             // If we're configuring on, then there should also be a port number
             String port = logger.substring(7);
-            uint16_t port_number = port.toInt();
-            if (port_number < 1024) {
+            uint32_t port_number;
+            if (!cmdparse::ParseUInt(port, port_number, 1024, 65535)) {
                 EmitMessage("ERR: UDP bridge port is not valid.\n", src);
                 return;
             }
-            logger::LoggerConfig.SetBridgePort(port_number);
+            logger::LoggerConfig.SetBridgePort(static_cast<uint16_t>(port_number));
         }
         logger::LoggerConfig.Enable(logger::Configuration::UDPBRIDGE, state);
     } else {

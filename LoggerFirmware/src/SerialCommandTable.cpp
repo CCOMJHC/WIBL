@@ -162,7 +162,7 @@ const SerialCommand::CommandDef SerialCommand::s_commands[] = {
      "version",
      "Report NMEA0183 and NMEA2000 logger version numbers."},
     {"webserver", &SerialCommand::ReportWebserverConfig, &SerialCommand::ConfigureWebserver, 0,
-     "webserver on|off delay reties timeout",
+     "webserver on|off [delay retries timeout]",
      "Configure web-server interface with given retry delay (seconds), retries (int), and connection timeout (seconds)."},
     {"wireless", nullptr, &SerialCommand::ManageWireless, 0,
      "wireless on|off|accesspoint|station",
