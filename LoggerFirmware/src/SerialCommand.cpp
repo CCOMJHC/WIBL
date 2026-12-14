@@ -195,8 +195,9 @@ void SerialCommand::EraseLogfile(String const& filenum, CommandSource src)
 /// directly.  Allowed states are "normal", "error", "initialising", and "full".
 ///
 /// \param command  Command string for LED status to set
+/// \param src      Stream by which the command arrived (unused; errors are reported on Serial)
 
-void SerialCommand::ModifyLEDState(String const& command)
+void SerialCommand::ModifyLEDState(String const& command, CommandSource src)
 {
     if (command == "normal") {
         m_led->SetStatus(StatusLED::Status::sNORMAL);
@@ -337,8 +338,10 @@ void SerialCommand::SetVerboseMode(String const& spec, CommandSource src)
 /// Shut down the logger for safe removal of power (typically as part of the power monitoring)
 /// so that the log files are completed before the power goes off.  This code shuts down the
 /// current log file, and the console file, and then just busy waits for the power to go down.
+///
+/// \param src  Stream by which the command arrived (unused; the code does not return)
 
-void SerialCommand::Shutdown(void)
+void SerialCommand::Shutdown(CommandSource src)
 {
     m_logManager->CloseLogfile();
     Serial.println("INFO: Stopping under control for powerdown");
@@ -371,7 +374,7 @@ void SerialCommand::SetWiFiSSID(String const& params, CommandSource src)
         return;
     }
     if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src, true);
+        ReportSecureConfiguration(src);
     }
 }
 
@@ -388,7 +391,7 @@ void SerialCommand::GetWiFiSSID(CommandSource src)
         EmitMessage("WiFi AP SSID: " + ap_ssid + "\n", src);
         EmitMessage("WiFi Station SSID: " + station_ssid + "\n", src);
     } else if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src, true);
+        ReportSecureConfiguration(src);
     } else {
         EmitMessage("ERR: command source not recognised - who are you?\n", src);
     }
@@ -422,7 +425,7 @@ void SerialCommand::SetWiFiPassword(String const& params, CommandSource src)
         return;
     }
     if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src, true);
+        ReportSecureConfiguration(src);
     }
 }
 
@@ -439,7 +442,7 @@ void SerialCommand::GetWiFiPassword(CommandSource src)
         EmitMessage("WiFi AP Password: " + ap_password + "\n", src);
         EmitMessage("WiFi Station Password: " + station_password + "\n", src);
     } else if (src == CommandSource::WirelessPort) {
-         ReportConfiguration(src, true);
+         ReportSecureConfiguration(src);
     } else {
         EmitMessage("ERR: command source not recognised - who are you?\n", src);
     }
@@ -461,7 +464,7 @@ void SerialCommand::SetMDNSName(String const& params, CommandSource src)
     }
     logger::LoggerConfig.SetMDNSName(params);
     if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src, true);
+        ReportSecureConfiguration(src);
     }
 }
 
@@ -475,7 +478,7 @@ void SerialCommand::GetMDNSName(CommandSource src)
         String mdns_name = logger::LoggerConfig.GetMDNSName();
         EmitMessage("WiFi mDNS responder name: " + mdns_name + "\n", src);
     } else if (src == CommandSource::WirelessPort) {
-        ReportConfiguration(src, true);
+        ReportSecureConfiguration(src);
     } else {
         EmitMessage("ERR: command source not recognised - who are you?!\n", src);
     }
@@ -780,12 +783,22 @@ void SerialCommand::ConfigurePassthrough(String const& params, CommandSource src
 /// a computer behind the terminal), it's unformatted.
 ///
 /// @param src  Command channel that provided the command (and therefore gets the result)
-/// @param secure Flag: true if the channel is trusted, and password information can be given
 /// @return N/A
 
-void SerialCommand::ReportConfiguration(CommandSource src, bool secure)
+void SerialCommand::ReportConfiguration(CommandSource src)
 {
-    EmitJSON(logger::LoggerConfig.GetConfiguration(secure), src);
+    EmitJSON(logger::LoggerConfig.GetConfiguration(false), src);
+}
+
+/// As \a ReportConfiguration(), but including the WiFi credentials (and any other secure information).
+/// Only used when responding to commands that set or query those items directly.
+///
+/// @param src  Command channel that provided the command (and therefore gets the result)
+/// @return N/A
+
+void SerialCommand::ReportSecureConfiguration(CommandSource src)
+{
+    EmitJSON(logger::LoggerConfig.GetConfiguration(true), src);
 }
 
 /// This pulls from a JSON-format specification all of the parameters required to
@@ -1485,218 +1498,262 @@ void SerialCommand::ReportCurrentTime(CommandSource src)
     }
 }
 
-/// Output a list of known commands, since there are now enough of them to make remembering them
-/// all a little difficult.
+/// Close the current log file and start the next one in the sequence.  On WiFi, the response is the
+/// current status of the logger.
+///
+/// \param src  Stream by which the command arrived
+
+void SerialCommand::StepLogfile(CommandSource src)
+{
+    m_logManager->CloseLogfile();
+    m_logManager->StartNewLog();
+    if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
+        ReportCurrentStatus(src);
+    }
+}
+
+/// Restart the logger hardware.
+///
+/// \param src  Stream by which the command arrived (unused; the code does not return)
+
+void SerialCommand::Restart(CommandSource src)
+{
+    ESP.restart();
+}
+
+/// Start the Over-the-Air update sequence.  This puts the logger into a loop which ends with a full reset,
+/// so the code does not return (and, in particular, the command processor is deleted while running).
+///
+/// \param src  Stream by which the command arrived
+
+void SerialCommand::StartOTAUpdate(CommandSource src)
+{
+    EmitMessage("Starting OTA update sequence ...\n", src);
+    OTAUpdater updater;
+}
+
+/// Stealth command to turn on "pass through" mode (see \a ConfigurePassthrough()).  Note that this is
+/// intentionally not listed in the syntax list: it really is just for debugging.
+///
+/// \param src  Stream by which the command arrived
+
+void SerialCommand::EnablePassthrough(CommandSource src)
+{
+    ConfigurePassthrough("on", src);
+}
+
+/// The command dispatch table.  Each entry gives the command name, the handlers to run with and without
+/// parameters, and the text used to generate the help listing, which is therefore always consistent with
+/// the commands that are actually available.  The table is constant, so it lives in flash.  Entries
+/// are listed in the order that they appear in the help.
+
+const SerialCommand::CommandDef SerialCommand::s_commands[] = {
+    {"accept", &SerialCommand::ReportNMEAFilter, &SerialCommand::AddNMEAFilter, 0,
+     "accept [NMEA0183-ID | all]",
+     "Configure which NMEA0183 messages to accept."},
+    {"algorithm", &SerialCommand::ReportAlgRequests, &SerialCommand::ConfigureAlgRequest, 0,
+     "algorithm [name params | none]",
+     "Add (or report) an algorithm request to the cloud processing."},
+    {"auth", &SerialCommand::GetAuthorisation, &SerialCommand::SetAuthorisation, 0,
+     "auth [cert|token data]",
+     "Set or report the upload authentication information."},
+    {"catalog", &SerialCommand::ReportCatalog, nullptr, CMD_HIDDEN,
+     "catalog",
+     "Report the catalog of log files (JSON)."},
+    {"configure", &SerialCommand::ReportConfiguration, &SerialCommand::ConfigureLoggers, 0,
+     "configure [on|off logger-name]",
+     "Configure individual loggers on/off (or report config)."},
+    {"echo", nullptr, &SerialCommand::ConfigureEcho, 0,
+     "echo on|off",
+     "Control character echo on serial line."},
+    {"erase", nullptr, &SerialCommand::EraseLogfile, 0,
+     "erase file-number|all",
+     "Remove a specific [file-number] or all log files."},
+    {"filecount", &SerialCommand::ReportFileCount, nullptr, 0,
+     "filecount",
+     "Report the number of log files currently available for transfer."},
+    {"heap", &SerialCommand::ReportHeapSize, nullptr, 0,
+     "heap",
+     "Report current free heap size."},
+    {"help", &SerialCommand::Syntax, nullptr, 0,
+     "help|syntax",
+     "Generate this list."},
+    {"syntax", &SerialCommand::Syntax, nullptr, CMD_HIDDEN,
+     "syntax",
+     "Alias for help."},
+    {"invert", nullptr, &SerialCommand::ConfigureSerialPortInvert, 0,
+     "invert 1|2",
+     "Invert polarity of RS-422 input on port 1|2."},
+    {"lab defaults", &SerialCommand::ReportLabDefaults, &SerialCommand::SetLabDefaults, 0,
+     "lab defaults [specification]",
+     "Report, or set, lab default configuration in JSON format."},
+    {"lab reset", &SerialCommand::ResetLabDefaults, nullptr, 0,
+     "lab reset",
+     "Reset configuration to the stored lab defaults, if any."},
+    {"led", nullptr, &SerialCommand::ModifyLEDState, 0,
+     "led normal|error|initialising|full|data|stopped",
+     "[Debug] Set the indicator LED status."},
+    {"log", &SerialCommand::ReportConsoleLog, nullptr, 0,
+     "log",
+     "Output the contents of the console log."},
+    {"mdns", &SerialCommand::GetMDNSName, &SerialCommand::SetMDNSName, 0,
+     "mdns [name]",
+     "Report or set the mDNS responder name for the logger."},
+    {"metadata", &SerialCommand::ReportMetadataElement, &SerialCommand::StoreMetadataElement, 0,
+     "metadata [platform-specific]",
+     "Store or report a platform-specific metadata JSON element."},
+    {"ota", &SerialCommand::StartOTAUpdate, nullptr, 0,
+     "ota",
+     "Start Over-the-Air update sequence for the logger."},
+    {"passthrough", &SerialCommand::EnablePassthrough, nullptr, CMD_HIDDEN,
+     "passthrough",
+     "[Debug] Pass serial input through to NMEA0183 output."},
+    {"password", &SerialCommand::GetWiFiPassword, &SerialCommand::SetWiFiPassword, 0,
+     "password ap|station [wifi-password]",
+     "Set the WiFi password."},
+    {"pgn", &SerialCommand::ReportNMEABinaries, &SerialCommand::AddNMEABinary, 0,
+     "pgn [NMEA2000 PGN | clear | all]",
+     "Configure which additional NMEA2000 messages to record."},
+    {"restart", &SerialCommand::Restart, nullptr, 0,
+     "restart",
+     "Restart the logger module hardware."},
+    {"scales", &SerialCommand::ReportScalesElement, nullptr, 0,
+     "scales",
+     "Report any registered sensor-specific scale factors."},
+    {"setup", &SerialCommand::ReportConfiguration, &SerialCommand::SetupLogger, 0,
+     "setup [json-specification]",
+     "Report the configuration of the logger, or set it, using JSON specifications."},
+    {"shipname", &SerialCommand::ReportShipname, &SerialCommand::SetShipname, 0,
+     "shipname name",
+     "Set the name of the host ship carrying the logger."},
+    {"sizes", &SerialCommand::ReportCurrentStatus, nullptr, 0,
+     "sizes",
+     "Output list of the extant log files, and their sizes in bytes."},
+    {"snapshot", nullptr, &SerialCommand::SnapshotResource, 0,
+     "snapshot catalog|config|defaults|archive",
+     "Prepare a downloadable version of the specified resource in /logs"},
+    {"speed", nullptr, &SerialCommand::ConfigureSerialPortSpeed, 0,
+     "speed 1|2 baud-rate",
+     "Set the baud rate for the RS-422 input channels."},
+    {"ssid", &SerialCommand::GetWiFiSSID, &SerialCommand::SetWiFiSSID, 0,
+     "ssid ap|station [wifi-ssid]",
+     "Set the WiFi SSID."},
+    {"status", &SerialCommand::ReportCurrentStatus, nullptr, 0,
+     "status",
+     "Generate JSON-format status message for current dynamic configuration"},
+    {"steplog", &SerialCommand::StepLogfile, nullptr, 0,
+     "steplog",
+     "Close current log file, and move to the next in sequence."},
+    {"stop", &SerialCommand::Shutdown, nullptr, 0,
+     "stop",
+     "Close files and go into self-loop for power-down."},
+    {"time", &SerialCommand::ReportCurrentTime, nullptr, 0,
+     "time",
+     "Report current real time estimate and source."},
+    {"transfer", nullptr, &SerialCommand::TransferLogFile, 0,
+     "transfer file-number",
+     "Transfer log file [file-number] (WiFi and serial only)."},
+    {"uniqueid", &SerialCommand::ReportIdentificationString, &SerialCommand::SetIdentificationString, 0,
+     "uniqueid [logger-name]",
+     "Set or report the logger's unique identification string."},
+    {"upload", &SerialCommand::ReportUploadConfig, &SerialCommand::ConfigureUpload, 0,
+     "upload [on|off]|[srvaddr srvport timeout interval duration]",
+     "Control whether files are auto-updated when connected"},
+    {"verbose", nullptr, &SerialCommand::SetVerboseMode, 0,
+     "verbose on|off subsystem",
+     "Control verbosity of reporting for the given sub-system."},
+    {"version", &SerialCommand::ReportSoftwareVersion, nullptr, 0,
+     "version",
+     "Report NMEA0183 and NMEA2000 logger version numbers."},
+    {"webserver", &SerialCommand::ReportWebserverConfig, &SerialCommand::ConfigureWebserver, 0,
+     "webserver on|off delay reties timeout",
+     "Configure web-server interface with given retry delay (seconds), retries (int), and connection timeout (seconds)."},
+    {"wireless", nullptr, &SerialCommand::ManageWireless, 0,
+     "wireless on|off|accesspoint|station",
+     "Control WiFi activity [on|off] and mode [accesspoint|station]."},
+};
+
+const size_t SerialCommand::s_commandCount = sizeof(s_commands) / sizeof(s_commands[0]);
+
+/// Output a list of known commands, generated from the dispatch table.  Commands marked as hidden
+/// are not listed.  If the syntax string is too long to leave room for the description on the same
+/// line, then the description is put on a second line.
+///
+/// \param src  Stream by which the command arrived
 
 void SerialCommand::Syntax(CommandSource src)
 {
+    const size_t usage_width = 36;      // Columns available for the syntax before the description
+    const size_t help_indent = usage_width + 2;
+
     EmitMessage(String("Command Syntax (V") + SoftwareVersion() + "):\n", src);
-    EmitMessage("  accept [NMEA0183-ID | all]          Configure which NMEA0183 messages to accept.\n", src);
-    EmitMessage("  algorithm [name params | none]      Add (or report) an algorithm request to the cloud processing.\n", src);
-    EmitMessage("  auth [cert|token data]              Set or report the upload authentication information.\n", src);
-    EmitMessage("  configure [on|off logger-name]      Configure individual loggers on/off (or report config).\n", src);
-    EmitMessage("  echo on|off                         Control character echo on serial line.\n", src);
-    EmitMessage("  erase file-number|all               Remove a specific [file-number] or all log files.\n", src);
-    EmitMessage("  filecount                           Report the number of log files currently available for transfer.\n", src);
-    EmitMessage("  heap                                Report current free heap size.\n", src);
-    EmitMessage("  help|syntax                         Generate this list.\n", src);
-    EmitMessage("  invert 1|2                          Invert polarity of RS-422 input on port 1|2.\n", src);
-    EmitMessage("  lab defaults [specification]        Report, or set, lab default configuration in JSON format.\n", src);
-    EmitMessage("  lab reset                           Reset configuration to the stored lab defaults, if any.\n", src);
-    EmitMessage("  led normal|error|initialising|full|data|stopped\n", src);
-    EmitMessage("                                      [Debug] Set the indicator LED status.\n", src);
-    EmitMessage("  log                                 Output the contents of the console log.\n", src);
-    EmitMessage("  mdns [name]                         Report or set the mDNS responder name for the logger.\n", src);
-    EmitMessage("  metadata [platform-specific]        Store or report a platform-specific metadata JSON element.\n", src);
-    EmitMessage("  ota                                 Start Over-the-Air update sequence for the logger.\n", src);
-    EmitMessage("  password ap|station [wifi-password] Set the WiFi password.\n", src);
-    EmitMessage("  pgn [NMEA2000 PGN | clear | all]    Configure which additional NMEA2000 messages to record.\n", src);
-    EmitMessage("  restart                             Restart the logger module hardware.\n", src);
-    EmitMessage("  scales                              Report any registered sensor-specific scale factors.\n", src);
-    EmitMessage("  setup [json-specification]          Report the configuration of the logger, or set it, using JSON specifications.\n", src);
-    EmitMessage("  shipname name                       Set the name of the host ship carrying the logger.\n", src);
-    EmitMessage("  sizes                               Output list of the extant log files, and their sizes in bytes.\n", src);
-    EmitMessage("  snapshot catalog|config|defaults|archive\n", src);
-    EmitMessage("                                      Prepare a downloadable version of the specified resource in /logs\n", src);
-    EmitMessage("  speed 1|2 baud-rate                 Set the baud rate for the RS-422 input channels.\n", src);
-    EmitMessage("  ssid ap|station [wifi-ssid]         Set the WiFi SSID.\n", src);
-    EmitMessage("  status                              Generate JSON-format status message for current dynamic configuration\n", src);
-    EmitMessage("  steplog                             Close current log file, and move to the next in sequence.\n", src);
-    EmitMessage("  stop                                Close files and go into self-loop for power-down.\n", src);
-    EmitMessage("  time                                Report current real time estimate and source.\n", src);
-    EmitMessage("  transfer file-number                Transfer log file [file-number] (WiFi and serial only).\n", src);
-    EmitMessage("  uniqueid [logger-name]              Set or report the logger's unique identification string.\n", src);
-    EmitMessage("  upload [on|off]|[srvaddr srvport timeout interval duration]\n", src);
-    EmitMessage("                                      Control whether files are auto-updated when connected\n", src);
-    EmitMessage("  verbose on|off subsystem            Control verbosity of reporting for the given sub-system.\n", src);
-    EmitMessage("  version                             Report NMEA0183 and NMEA2000 logger version numbers.\n", src);
-    EmitMessage("  webserver on|off delay reties timeout\n", src);
-    EmitMessage("                                      Configure web-server interface with given retry delay (seconds), retries (int), and connection timeout (seconds).\n", src);
-    EmitMessage("  wireless on|off|accesspoint|station Control WiFi activity [on|off] and mode [accesspoint|station].\n", src);
+    for (size_t i = 0; i < s_commandCount; ++i) {
+        CommandDef const& def = s_commands[i];
+        if (def.flags & CMD_HIDDEN) continue;
+        String line("  ");
+        line += def.usage;
+        size_t usage_length = strlen(def.usage);
+        if (usage_length < usage_width) {
+            for (size_t pad = usage_length; pad < usage_width; ++pad) line += ' ';
+            line += def.help;
+            line += '\n';
+        } else {
+            line += '\n';
+            EmitMessage(line, src);
+            line = "";
+            for (size_t pad = 0; pad < help_indent; ++pad) line += ' ';
+            line += def.help;
+            line += '\n';
+        }
+        EmitMessage(line, src);
+    }
 }
 
-/// Execute the command strings received from the serial interface(s).  This tests the
-/// string for known commands, and passes on the options from the string (if any) to
-/// the particular methods used for command implementation.  Note that this interface
-/// is pretty fragile, since it doesn't check for partial commands, or differences in case,
-/// etc.  The expectation is that commands either come from developers, or through an
-/// app, and therefore it shouldn't need to be particularly strong.
+/// Execute the command strings received from the serial interface(s).  This looks up the first one or two
+/// words of the string in the command dispatch table, which has to match the whole name (so "accept"
+/// is not "acceptable"), and runs the handler that deals with the command with no parameters if there is nothing
+/// further on the line, or the one that deals with parameters if there is.  The parameters are everything
+/// after the single space following the command name.  Note that the interface is still fairly fragile,
+/// since it doesn't check for differences in case, etc.  The expectation is that commands either come
+/// from developers, or through an app, and therefore it shouldn't need to be particularly strong.
 ///
 /// \param cmd  String with the user command to execute.
 /// \param src      Stream by which the command arrived
 
 void SerialCommand::Execute(String const& cmd, CommandSource src)
 {
-    if (cmd.startsWith("accept")) {
-        if (cmd.length() == 6) {
-            ReportNMEAFilter(src);
+    char const *text = cmd.c_str();
+
+    for (size_t i = 0; i < s_commandCount; ++i) {
+        CommandDef const& def = s_commands[i];
+        size_t name_length = strlen(def.name);
+        if (strncmp(text, def.name, name_length) != 0 || (text[name_length] != '\0' && text[name_length] != ' ')) {
+            continue;
+        }
+        if (text[name_length] == '\0') {
+            if (def.query != nullptr) {
+                (this->*def.query)(src);
+            } else {
+                EmitMessage(String("ERR: command \"") + def.name + "\" requires parameters; usage: " + def.usage + "\n", src);
+                if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
+                    m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+                }
+            }
         } else {
-            AddNMEAFilter(cmd.substring(7), src);
+            if (def.set != nullptr) {
+                (this->*def.set)(cmd.substring(name_length + 1), src);
+            } else {
+                EmitMessage(String("ERR: command \"") + def.name + "\" does not take parameters.\n", src);
+                if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
+                    m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::BADREQUEST);
+                }
+            }
         }
-    } else if (cmd.startsWith("algorithm")) {
-        if (cmd.length() == 9) {
-            ReportAlgRequests(src);
-        } else {
-            ConfigureAlgRequest(cmd.substring(10), src);
-        }
-    } else if (cmd.startsWith("auth")) {
-        if (cmd.length() == 4) {
-            GetAuthorisation(src);
-        } else {
-            SetAuthorisation(cmd.substring(5), src);
-        }
-    } else if (cmd == "catalog") {
-        ReportCatalog(src);
-    } else if (cmd.startsWith("configure")) {
-        if (cmd.length() == 9) {
-            ReportConfiguration(src);
-        } else {
-            ConfigureLoggers(cmd.substring(10), src);
-        }
-    } else if (cmd.startsWith("echo")) {
-        ConfigureEcho(cmd.substring(5), src);
-    } else if (cmd.startsWith("erase")) {
-        EraseLogfile(cmd.substring(6), src);
-    } else if (cmd == "filecount") {
-        ReportFileCount(src);
-    } else if (cmd == "heap") {
-        ReportHeapSize(src);
-    } else if (cmd == "help" || cmd == "syntax") {
-        Syntax(src);
-    } else if (cmd.startsWith("invert")) {
-        ConfigureSerialPortInvert(cmd.substring(7), src);
-    } else if (cmd.startsWith("lab defaults")) {
-        if (cmd.length() == 12) {
-            ReportLabDefaults(src);
-        } else {
-            SetLabDefaults(cmd.substring(13), src);
-        }
-    } else if (cmd.startsWith("lab reset")) {
-        ResetLabDefaults(src);
-    } else if (cmd.startsWith("led")) {
-        ModifyLEDState(cmd.substring(4));
-    } else if (cmd == "log") {
-        ReportConsoleLog(src);
-    } else if (cmd.startsWith("mdns")) {
-        if (cmd.length() == 4) {
-            GetMDNSName(src);
-        } else {
-            SetMDNSName(cmd.substring(5), src);
-        }
-    } else if (cmd.startsWith("metadata")) {
-        if (cmd.length() == 8) {
-            ReportMetadataElement(src);
-        } else {
-            StoreMetadataElement(cmd.substring(9), src);
-        }
-    } else if (cmd.startsWith("ota")) {
-        EmitMessage("Starting OTA update sequence ...\n", src);
-        OTAUpdater updater; // This puts the logger into a loop which ends with a full reset
-    } else if (cmd == "passthrough") {
-        // Note that this is intentionally not defined in the syntax list, or elsewhere: it
-        // really is just for debugging.
-        ConfigurePassthrough("on", src);
-    } else if (cmd.startsWith("password")) {
-        if (cmd.length() == 8)
-            GetWiFiPassword(src);
-        else
-            SetWiFiPassword(cmd.substring(9), src);
-    } else if (cmd.startsWith("pgn")) {
-        if (cmd.length() == 3) {
-            ReportNMEABinaries(src);
-        } else {
-            AddNMEABinary(cmd.substring(4), src);
-        }
-    } else if (cmd == "restart") {
-        ESP.restart();
-    } else if (cmd == "scales") {
-        ReportScalesElement(src);
-    } else if (cmd.startsWith("setup")) {
-        if (cmd.length() == 5) {
-            ReportConfiguration(src);
-        } else {
-            SetupLogger(cmd.substring(6), src);
-        }
-    } else if (cmd.startsWith("shipname")) {
-        if (cmd.length() == 8) {
-            ReportShipname(src);
-        } else {
-            SetShipname(cmd.substring(9), src);
-        }
-    } else if (cmd == "sizes") {
-        ReportCurrentStatus(src);
-    } else if (cmd.startsWith("snapshot")) {
-        SnapshotResource(cmd.substring(9), src);
-    } else if (cmd.startsWith("speed")) {
-        ConfigureSerialPortSpeed(cmd.substring(6), src);
-    } else if (cmd.startsWith("ssid")) {
-        if (cmd.length() == 4)
-            GetWiFiSSID(src);
-        else
-            SetWiFiSSID(cmd.substring(5), src);
-    } else if (cmd == "status") {
-        ReportCurrentStatus(src);
-    } else if (cmd == "steplog") {
-        m_logManager->CloseLogfile();
-        m_logManager->StartNewLog();
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            ReportCurrentStatus(src);
-        }
-    } else if (cmd == "stop") {
-        Shutdown();
-    } else if (cmd == "time") {
-        ReportCurrentTime(src);
-    } else if (cmd.startsWith("transfer")) {
-        TransferLogFile(cmd.substring(9), src);
-    } else if (cmd.startsWith("uniqueid")) {
-        if (cmd.length() == 8) {
-            ReportIdentificationString(src);
-        } else {
-            SetIdentificationString(cmd.substring(9), src);
-        }
-    } else if (cmd.startsWith("upload")) {
-        if (cmd.length() == 6) {
-            ReportUploadConfig(src);
-        } else {
-            ConfigureUpload(cmd.substring(7), src);
-        }
-    } else if (cmd.startsWith("verbose")) {
-        SetVerboseMode(cmd.substring(8), src);
-    } else if (cmd == "version") {
-        ReportSoftwareVersion(src);
-    } else if (cmd.startsWith("webserver")) {
-        if (cmd.length() == 9) {
-            ReportWebserverConfig(src);
-        } else {
-            ConfigureWebserver(cmd.substring(10), src);
-        }
-    } else if (cmd.startsWith("wireless")) {
-        ManageWireless(cmd.substring(9), src);
-    } else {
-        EmitMessage("ERR: command not recognised: \"" + cmd + "\".\n", src);
-        if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
-            m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::NOTFOUND);
-        }
+        return;
+    }
+    EmitMessage("ERR: command not recognised: \"" + cmd + "\".\n", src);
+    if (src == CommandSource::WirelessPort && m_wifi != nullptr) {
+        m_wifi->SetStatusCode(WiFiAdapter::HTTPReturnCodes::NOTFOUND);
     }
 }
 
@@ -1758,7 +1815,7 @@ void SerialCommand::EmergencyStop(void)
 {
     Serial.println("WARN: Emergency power activated, shutting down.");
     m_logManager->Syslog("warning: emergency power activated, shutting down.");
-    Shutdown();
+    Shutdown(CommandSource::SerialPort);
 }
 
 /// Generate a message on the output stream associated with the source given.

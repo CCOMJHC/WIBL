@@ -86,6 +86,35 @@ public:
     static String SoftwareVersion(void);
 
 private:
+    /// \brief Handler for a command given without parameters (queries and actions)
+    typedef void (SerialCommand::*QueryHandler)(CommandSource src);
+    /// \brief Handler for a command given with parameters (the text after the command name)
+    typedef void (SerialCommand::*SetHandler)(String const& params, CommandSource src);
+
+    /// \brief Flags for entries in the command table
+    enum CommandFlags : uint8_t {
+        CMD_HIDDEN = 0x01   ///< Command is valid, but not listed by the help command
+    };
+
+    /// \struct CommandDef
+    /// \brief One entry in the command dispatch table
+    ///
+    /// A command is recognised when its name matches the start of the command string, either exactly
+    /// or followed by a space.  With no parameters, the \a query handler is run; with parameters, the
+    /// \a set handler is run.  A null handler means that form of the command is not allowed.
+
+    struct CommandDef {
+        char const      *name;      ///< Command name (one or two words, lower case)
+        QueryHandler    query;      ///< Handler when there are no parameters (or nullptr)
+        SetHandler      set;        ///< Handler when there are parameters (or nullptr)
+        uint8_t         flags;      ///< Combination of CommandFlags
+        char const      *usage;     ///< Syntax string for the help listing
+        char const      *help;      ///< One-line description for the help listing
+    };
+
+    static const CommandDef s_commands[];   ///< Command dispatch table
+    static const size_t     s_commandCount; ///< Number of entries in the dispatch table
+
     nmea::N2000::Logger *m_CANLogger;   ///< Pointer for the logger object to use
     nmea::N0183::Logger *m_serialLogger;///< Pointer for the NMEA0183 message handler
     nmea::N0183::PointBridge *m_bridge; ///< Pointer for the WiFi/UDP -> NEMA0183 bridge
@@ -106,7 +135,7 @@ private:
     /// \brief Erase one or all of the data log files
     void EraseLogfile(String const& filenum, CommandSource src);
     /// \brief Set the state of the LEDs (primarily for testing)
-    void ModifyLEDState(String const& command);
+    void ModifyLEDState(String const& command, CommandSource src);
     /// \brief Report the logger's user-specified identification string
     void ReportIdentificationString(CommandSource src);
     /// \brief Set the logger's user-specified identification string
@@ -118,7 +147,15 @@ private:
     /// \brief Turn on/off verbose information on messages received
     void SetVerboseMode(String const& spec, CommandSource src);
     /// \brief Shut down logging for safe power removal
-    void Shutdown(void);
+    void Shutdown(CommandSource src);
+    /// \brief Restart the logger hardware
+    void Restart(CommandSource src);
+    /// \brief Close the current log file and start the next one in sequence
+    void StepLogfile(CommandSource src);
+    /// \brief Start the Over-the-Air update sequence (does not return)
+    void StartOTAUpdate(CommandSource src);
+    /// \brief Turn on pass-through of serial input to the NMEA0183 transmitter
+    void EnablePassthrough(CommandSource src);
     /// \brief Set the WiFi SSID string
     void SetWiFiSSID(String const& params, CommandSource src);
     /// \brief Get the WiFi SSID string
@@ -147,8 +184,10 @@ private:
     void ConfigurePassthrough(String const& command, CommandSource src);
     /// \brief Set up algorithm requests for later post-processing
     void ConfigureAlgRequest(String const& command, CommandSource src);
-    /// \brief Report configuration parameters
-    void ReportConfiguration(CommandSource src, bool secure = false);
+    /// \brief Report configuration parameters (without credentials)
+    void ReportConfiguration(CommandSource src);
+    /// \brief Report configuration parameters, including credentials
+    void ReportSecureConfiguration(CommandSource src);
     /// \brief Set up all configuration parameters from a JSON string
     void SetupLogger(String const& spec, CommandSource src);
     /// \brief Report algorithms that the logger requests be run on the data
@@ -199,7 +238,7 @@ private:
     void ConfigureUpload(String const& command, CommandSource src);
     /// \brief Query the current time, reference, and source
     void ReportCurrentTime(CommandSource src);
-    /// \brief Check for commands, and execute them if found
+    /// \brief Look up a command in the dispatch table, and execute it if found
     void Execute(String const& command, CommandSource src);
     
     /// \brief Generate a string on the appropriate output stream
