@@ -44,15 +44,30 @@
 /// \brief Implement a simple ASCII command language for the logger
 ///
 /// The \a SerialCommand object encapsulates a simple command language for the logger,
-/// which relies on ASCII commands provided over the Arduino "Serial" object, or (if connected
-/// to a client) the Bluetooth LE UART service.  Output from the commands is routed to the
-/// Arduino "Serial" UART, and possibly the BLE UART if connected and appropriate.
+/// which relies on ASCII commands provided over the Arduino "Serial" object, or from a client
+/// of the WiFi web server.  Output from the commands is routed back to the interface on which
+/// the command arrived: the Arduino "Serial" UART, or a JSON response on the WiFi interface.
 ///
 /// The code stores copies of the pointers for the logger and status LED controllers, but does
-/// not manage them.  The pointer for the BLE object is managed locally.
+/// not manage them.  The WiFi adapter, the NMEA0183 UDP bridge, and the auto-upload manager are
+/// managed locally.
 ///
 /// Like most Arduino code, the \a ProcessCommand method needs to be called regularly to
 /// check for commands, and execute them.
+///
+/// Commands are found through a constant table (\a s_commands, in SerialCommandTable.cpp), which
+/// gives the handler to run for a command with and without parameters, and the text for the
+/// \a help command.  To add a command, write a handler with the signature of a \a QueryHandler
+/// (no parameters) and/or \a SetHandler (with parameters), and add a row to the table.  Handlers
+/// report errors with \a Fail(), and confirm successful changes with \a ConfirmChange(), so that
+/// the response is appropriate for the interface on which the command arrived.  The implementation
+/// is spread over several files:
+///   - SerialCommand.cpp:            construction, polling for commands, and output routines
+///   - SerialCommandTable.cpp:       the command table, help, and command execution
+///   - SerialCommandConfig.cpp:      configuration, identity, and snapshot commands
+///   - SerialCommandWiFi.cpp:        WiFi, web server, upload, and authorisation commands
+///   - SerialCommandStores.cpp:      NMEA filters, PGN lists, algorithm requests, metadata, and scales
+///   - SerialCommandSystem.cpp:      log file, status, diagnostic, and logger control commands
 
 class SerialCommand {
 public:
