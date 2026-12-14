@@ -159,6 +159,12 @@ CHECKS = [
     ("upload 1.2.3.4 443 5 60 30 extra", [r"malformed upload specification"], []),
     ("upload on 1.2.3.4 443 0 60 30", [r"malformed upload specification"], []),
     ("upload", [r"Upload is off"], []),
+    # Group 3: upload authorisation
+    ("auth bogus", [r"must contain 'token' or 'cert'"], [r"Upload token", r"Upload cert"]),
+    ("auth token", [r"requires a value"], []),
+    ("auth cert", [r"requires a value"], []),
+    ("auth token TESTTOKEN", [r"Upload token: \|TESTTOKEN\|"], [r"ERR"]),
+    ("auth", [r"Upload token: \|TESTTOKEN\|", r"Upload cert: "], []),
 ]
 
 # Checks that change the stored lists (algorithms); only run if those lists are empty to start with
@@ -289,6 +295,7 @@ def restore_commands(b):
     return [
         "shipname " + b["shipname"],
         "uniqueid " + b["uniqueID"],
+        *(["auth token " + b["upload"]["token"]] if 0 < len(b["upload"]["token"]) <= 200 else []),
         *["ssid %s %s" % (k, v) for k, v in b["wifi"]["ssids"].items() if 1 <= len(v) <= 32],
         "mdns " + st["mdns"],
         "speed 1 %d" % b["baudrate"]["port1"],
@@ -338,6 +345,10 @@ def run_checks(args):
         print("Restored configuration: %s" % ("verified" if not diffs else "MISMATCH, check manually!"))
         for d in diffs:
             print("   " + d)
+        token = backup["upload"]["token"]
+        if token != "NOTSET":
+            print("Restored upload token: %s" % ("verified" if "|%s|" % token in chan.run("auth")["output"]
+                                                  else "MISMATCH, check manually!"))
         chan.close()
     print("\n%d of %d checks failed" % (failures, len(checks)))
     return 1 if failures else 0

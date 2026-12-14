@@ -293,7 +293,10 @@ void SerialCommand::ConfigureWebserver(String const& params, CommandSource src)
 }
 
 /// Get and report the upload authorisation stored in the logger (if it exists).  This is used to handshake
-/// with the upload server if the logger is sending data directly over WiFi to the outside world.
+/// with the upload server if the logger is sending data directly over WiFi to the outside world.  The token and
+/// the certificate are reported separately, so that it's clear which is set.  On the serial interface, it's an
+/// error if neither is set.  On the WiFi interface, the response is always the token and then the certificate
+/// as two messages (which the web page expects), with an empty message for any that is not set.
 ///
 /// @param src  CommandSource channel on which the command was received
 /// @return N/A
@@ -302,25 +305,25 @@ void SerialCommand::GetAuthorisation(CommandSource src)
 {
     String token, cert;
     logger::LoggerConfig.GetUploadAuth(&token, &cert);
-    if (token.length() == 0 || token == "NOTSET" || cert.length() == 0 || cert == "NOTSET") {
-        if (src == CommandSource::SerialPort) {
-            EmitMessage("ERR: no upload authorisation stored on logger to report.\n", src);
-        } else {
-            Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "No upload authorisation stored on logger to report.");
-        }
+    bool have_token = (token.length() != 0 && token != "NOTSET");
+    bool have_cert = (cert.length() != 0 && cert != "NOTSET");
+
+    if (src == CommandSource::WirelessPort) {
+        EmitMessage(have_token ? token : String(""), src);
+        EmitMessage(have_cert ? cert : String(""), src);
         return;
     }
-    if (src == CommandSource::SerialPort) {
-        EmitMessage("Upload token: |" + token + "|\n", src);
-        EmitMessage("Upload cert: |" + cert + "|\n", src);
-    } else {
-        EmitMessage(token, src);
-        EmitMessage(cert, src);
+    if (!have_token && !have_cert) {
+        EmitMessage("ERR: no upload authorisation stored on logger to report.\n", src);
+        return;
     }
+    EmitMessage(have_token ? "Upload token: |" + token + "|\n" : String("Upload token: not set\n"), src);
+    EmitMessage(have_cert ? "Upload cert: |" + cert + "|\n" : String("Upload cert: not set\n"), src);
 }
 
 /// Set the upload authorisation info (used for handshakes with the upload server if the logger is sending
-/// data directly to the outside world).  The firmware does no validation on the info, except in that
+/// data directly to the outside world).  The first word must be "token" or "cert", and the rest of the string
+/// (which must not be empty) is the value.  The firmware does no validation on the info, except in that
 /// it has to be ASCII-encoded, and just stores what's provided.  On success, the code issues a
 /// GetAuthorisation() so that the user has positive confirmation that the update was done.
 ///
@@ -332,16 +335,18 @@ void SerialCommand::SetAuthorisation(String const& data, CommandSource src)
 {
     String value;
     String which(cmdparse::FirstWord(data, value));
+    if (which != "token" && which != "cert") {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: auth command must contain 'token' or 'cert' as first element.\n");
+        return;
+    }
+    if (value.length() == 0) {
+        Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "ERR: auth " + which + " requires a value.\n");
+        return;
+    }
     if (which == "token") {
         logger::LoggerConfig.SetUploadAuth(&value, nullptr);
-    } else if (which == "cert") {
-        logger::LoggerConfig.SetUploadAuth(nullptr, &value);
     } else {
-        if (src == CommandSource::SerialPort) {
-            EmitMessage("ERR: auth command must contain 'token' or 'cert' as first element.\n", src);
-        } else {
-            Fail(src, WiFiAdapter::HTTPReturnCodes::BADREQUEST, "auth command must contain 'token' or 'cert' as first element.");
-        }
+        logger::LoggerConfig.SetUploadAuth(nullptr, &value);
     }
     GetAuthorisation(src);
 }
