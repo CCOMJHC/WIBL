@@ -5,7 +5,7 @@
  *  the user if it's connected to a terminal).  This code generates the interface for
  *  executing those commands.
  *
- * Copyright (c) 2019, University of New Hampshire, Center for Coastal and Ocean Mapping.
+ * Copyright (c) 2026, University of New Hampshire, Center for Coastal and Ocean Mapping.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this software
  * and associated documentation files (the "Software"), to deal in the Software without restriction,

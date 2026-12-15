@@ -5,7 +5,7 @@
  * the user if it's connected to a terminal), or over the WiFi interface.  See SerialCommand.h
  * for the overall structure of the command processor.
  *
- * Copyright (c) 2019, University of New Hampshire, Center for Coastal and Ocean Mapping.
+ * Copyright (c) 2026, University of New Hampshire, Center for Coastal and Ocean Mapping.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this software
  * and associated documentation files (the "Software"), to deal in the Software without restriction,
@@ -24,12 +24,10 @@
  * OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
-#include <ctime>
 #include <Arduino.h>
 #include "ArduinoJson.h"
 #include "WiFiAdapter.h"
 #include "SerialCommand.h"
-#include "IncrementalBuffer.h"
 #include "Configuration.h"
 #include "HeapMonitor.h"
 #include "NVMFile.h"

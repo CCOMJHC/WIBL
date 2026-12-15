@@ -25,12 +25,10 @@
  */
 
 #include <cstring>
-#include <ctime>
 #include <Arduino.h>
 #include "ArduinoJson.h"
 #include "WiFiAdapter.h"
 #include "SerialCommand.h"
-#include "IncrementalBuffer.h"
 #include "Configuration.h"
 #include "HeapMonitor.h"
 #include "NVMFile.h"

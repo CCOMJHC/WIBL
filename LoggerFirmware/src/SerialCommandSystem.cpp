@@ -67,6 +67,7 @@ void SerialCommand::ReportSoftwareVersion(CommandSource src)
     EmitMessage(String("Command Processor: ") + SoftwareVersion() + "\n", src);
     EmitMessage(String("NMEA2000:          ") + nmea::N2000::Logger::SoftwareVersion() + "\n", src);
     EmitMessage(String("NMEA0183:          ") + nmea::N0183::Logger::SoftwareVersion() + "\n", src);
+    EmitMessage(String("GNSS:              ") + gnss::Logger::SoftwareVersion() + "\n", src);
     EmitMessage(String("IMU:               ") + imu::Logger::SoftwareVersion() + "\n", src);
 }
 

@@ -260,7 +260,7 @@ void Configuration::SetShipname(String const& shipname)
 
 void Configuration::GetIdentity(String *uniqueid, String *shipname)
 {
-    JsonDocument config(GetConfiguration());
+    JsonDocument config(GetConfiguration(true));
     if (uniqueid != nullptr) {
         *uniqueid = config["uniqueID"].as<String>();
     }

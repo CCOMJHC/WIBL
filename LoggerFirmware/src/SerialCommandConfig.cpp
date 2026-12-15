@@ -5,7 +5,7 @@
  * the user if it's connected to a terminal), or over the WiFi interface.  See SerialCommand.h
  * for the overall structure of the command processor.
  *
- * Copyright (c) 2019, University of New Hampshire, Center for Coastal and Ocean Mapping.
+ * Copyright (c) 2026, University of New Hampshire, Center for Coastal and Ocean Mapping.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this software
  * and associated documentation files (the "Software"), to deal in the Software without restriction,
@@ -170,7 +170,7 @@ void SerialCommand::ConfigureSerialPortSpeed(String const& params, CommandSource
 /// actively being recorded or used, respecitvely, on the logger.  Interfaces include:
 ///     nmea2000    on | off                NMEA2000 CAN-bus data
 ///     nmea0183    on | off                NMEA0183 RS-422 data
-///     imu         on | off                MPU-6050 motion sensor data
+///     imu         on | off                LSM6 motion sensor data
 ///     gnss        on | off                uBloc F9P GNSS receiver RAWX data
 ///     power       on | off                Power monitoring and emergency shutdown
 ///     bridge      on <port-number> | off  UDP->RS-422 bridge (port number for the UDP broadcast packet)

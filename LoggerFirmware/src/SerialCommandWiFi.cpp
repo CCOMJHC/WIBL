@@ -5,7 +5,7 @@
  * the user if it's connected to a terminal), or over the WiFi interface.  See SerialCommand.h
  * for the overall structure of the command processor.
  *
- * Copyright (c) 2019, University of New Hampshire, Center for Coastal and Ocean Mapping.
+ * Copyright (c) 2026, University of New Hampshire, Center for Coastal and Ocean Mapping.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this software
  * and associated documentation files (the "Software"), to deal in the Software without restriction,
@@ -192,10 +192,8 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
         if (src == CommandSource::SerialPort) {
             logger::HeapMonitor heap;
             Serial.printf("DBG: Before stopping WiFi, heap free = %lu B\n", heap.CurrentSize());
-
-            m_wifi->Shutdown();
-            Serial.println("WiFi stopped.");
-            Serial.printf("DBG: After WiFi stopped, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
+            // If we have the UDP bridge up, or the upload system running, we should stop those before taking
+            // down the WiFi.
             if (m_bridge != nullptr) {
                 delete m_bridge;
                 m_bridge = nullptr;
@@ -206,6 +204,9 @@ void SerialCommand::ManageWireless(String const& command, CommandSource src)
                 m_uploadManager = nullptr;
                 Serial.printf("DBG: After UploadManager stopped, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
             }
+            m_wifi->Shutdown();
+            Serial.println("WiFi stopped.");
+            Serial.printf("DBG: After WiFi stopped, heap free = %lu B, delta = %lu B\n", heap.CurrentSize(), heap.DeltaSinceLast());
         } else {
             Fail(src, WiFiAdapter::HTTPReturnCodes::UNAVAILABLE, "ERR: manual wireless shutdown can only be done on serial line.\n");
             return;
