@@ -10,7 +10,19 @@ if [ $SILENT -ne 1 ]; then
   echo "CONTENT_ROOT: ${CONTENT_ROOT}"
 fi
 
-AWS_TF_ROOT="${CONTENT_ROOT}/scripts/cloud/Terraform/aws"
+UPLOAD_SERVER_SCRIPTS_ROOT="${CONTENT_ROOT}/scripts"
+export UPLOAD_SERVER_SCRIPTS_ROOT
+if [ $SILENT -ne 1 ]; then
+  echo "Using UPLOAD_SERVER_SCRIPTS_ROOT: ${UPLOAD_SERVER_SCRIPTS_ROOT}"
+fi
+
+UPLOAD_SERVER_SCRIPTS_CERT_GEN="${CONTENT_ROOT}/scripts/cert-gen.sh"
+export UPLOAD_SERVER_SCRIPTS_CERT_GEN
+if [ $SILENT -ne 1 ]; then
+  echo "Using UPLOAD_SERVER_SCRIPTS_CERT_GEN: ${UPLOAD_SERVER_SCRIPTS_CERT_GEN}"
+fi
+
+AWS_TF_ROOT="${UPLOAD_SERVER_SCRIPTS_ROOT}/cloud/Terraform/aws"
 export AWS_TF_ROOT
 if [ $SILENT -ne 1 ]; then
   echo "Using AWS_TF_ROOT: ${AWS_TF_ROOT}"

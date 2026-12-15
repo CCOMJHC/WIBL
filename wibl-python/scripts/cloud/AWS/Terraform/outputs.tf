@@ -57,5 +57,5 @@ output "upload_server_public_dns" {
 
 output "upload_server_ca_crt" {
   description = "Name of CA cert needed for HTTPS/TLS communication"
-  value       = "${module.wibl-tls.certificate_directory}/ca.crt"
+  value       = "${var.wibl_certs_path}/ca.crt"
 }

@@ -257,6 +257,11 @@ variable "wibl_certs_path" {
   default     = "aws-build/certs"
 }
 
+variable "upload_server_scripts_cert_gen" {
+  description = "Path to script used to generate self-signed TLS cert for upload server"
+  type        = string
+}
+
 variable "upload_server_instance_type" {
   description = "EC2 instance type"
   type        = string
