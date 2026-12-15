@@ -10,7 +10,7 @@ type LocalInterface struct {
 	configured bool
 }
 
-func (dbg LocalInterface) Configured() bool {
+func (dbg *LocalInterface) Configured() bool {
 	return dbg.configured
 }
 
@@ -21,7 +21,7 @@ func (dbg *LocalInterface) Configure(config *support.Config) error {
 	return nil
 }
 
-func (dbg LocalInterface) DestinationExists(meta ObjectDescription) (bool, error) {
+func (dbg *LocalInterface) DestinationExists(meta ObjectDescription) (bool, error) {
 	if !dbg.Configured() {
 		return false, errors.New("interface not configured")
 	}
@@ -29,7 +29,7 @@ func (dbg LocalInterface) DestinationExists(meta ObjectDescription) (bool, error
 	return true, nil
 }
 
-func (dbg LocalInterface) UploadFile(meta ObjectDescription, data []byte) error {
+func (dbg *LocalInterface) UploadFile(meta ObjectDescription, data []byte) error {
 	if !dbg.Configured() {
 		return errors.New("interface not configured")
 	}
@@ -38,7 +38,7 @@ func (dbg LocalInterface) UploadFile(meta ObjectDescription, data []byte) error 
 	return nil
 }
 
-func (dbg LocalInterface) PublishNotification(topic string, meta ObjectDescription) error {
+func (dbg *LocalInterface) PublishNotification(topic string, meta ObjectDescription) error {
 	if !dbg.Configured() {
 		return errors.New("interface not configured")
 	}
