@@ -52,7 +52,7 @@ public:
     /// \brief Default destructor
     ~IncBuffer(void)
     {
-        delete m_sentence;
+        delete[] m_sentence;
     }
     
     /// \brief Add a new character into the buffer, with length management
@@ -105,7 +105,7 @@ public:
 
     void ResetLength(uint32_t max_len)
     {
-        delete m_sentence;
+        delete[] m_sentence;
         m_sentence = new char[max_len];
         m_bufferLength = max_len;
         Reset();

@@ -36,8 +36,8 @@ JsonDocument GenerateFilelist(logger::Manager *m);
 /// @brief Generate a JSON document representing the current status of the logger
 JsonDocument CurrentStatus(logger::Manager *m);
 
-/// @brief Generate a correctly-sized JSON document from a minified string
-JsonDocument GenerateJSON(String const& s);
+/// @brief Generate a JSON document from a minified string (an error document if the string isn't valid)
+JsonDocument GenerateJSON(String const& s, bool *ok = nullptr);
 
 }
 }
