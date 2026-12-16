@@ -10,8 +10,9 @@ terraform refresh \
     -var="src_path=${WIBL_PYTHON_ROOT}" \
     -var="wibl_build_path=${WIBL_BUILD_LOCATION}" \
     -var="account_number=${AWS_ACCOUNT_NUMBER}" \
+    -var="wibl_certs_path=${CERT_OUT_DIR}" \
+    -var="upload_server_scripts_cert_gen=${UPLOAD_SERVER_SCRIPTS_CERT_GEN}" \
     -var "wibl_upload_tf_root=${UPLOAD_SERVER_AWS_TF_ROOT}" \
     -var "wibl_upload_binary_path=${WIBL_UPLOAD_BINARY_PATH}" \
     -var "add_logger_binary_path=${ADD_LOGGER_BINARY_PATH}" \
-    -var "wibl_upload_config_path=${WIBL_UPLOAD_CONFIG_PATH}" \
-    -var "wibl_certs_path=${CERTS_DEST}"
+    -var "wibl_upload_config_path=${WIBL_UPLOAD_CONFIG_PATH}"

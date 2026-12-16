@@ -55,7 +55,7 @@ func (c *AWSInterface) Configure(config *support.Config) error {
 	return nil
 }
 
-func (c AWSInterface) DestinationExists(meta ObjectDescription) (bool, error) {
+func (c *AWSInterface) DestinationExists(meta ObjectDescription) (bool, error) {
 	support.Debugf("AWS-S3: checking for bucket %s.\n", meta.Destination)
 	_, err := c.S3Client.HeadBucket(context.TODO(), &s3.HeadBucketInput{Bucket: aws.String(meta.Destination)})
 	exists := true
@@ -79,7 +79,7 @@ func (c AWSInterface) DestinationExists(meta ObjectDescription) (bool, error) {
 	return exists, err
 }
 
-func (c AWSInterface) UploadFile(meta ObjectDescription, data []byte) error {
+func (c *AWSInterface) UploadFile(meta ObjectDescription, data []byte) error {
 	support.Debugf("AWS-S3: transferring %s to bucket %s (%d bytes).\n", meta.Filename, meta.Destination, meta.FileSize)
 	_, err := c.S3Client.PutObject(context.TODO(), &s3.PutObjectInput{
 		Bucket: aws.String(meta.Destination),
@@ -93,7 +93,7 @@ func (c AWSInterface) UploadFile(meta ObjectDescription, data []byte) error {
 	return err
 }
 
-func (c AWSInterface) PublishNotification(topic string, meta ObjectDescription) error {
+func (c *AWSInterface) PublishNotification(topic string, meta ObjectDescription) error {
 	if topic == "" {
 		support.Debugf("AWS-SNS: no topic defined, skipping notification.\n")
 		return nil

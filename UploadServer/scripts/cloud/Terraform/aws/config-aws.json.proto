@@ -1,6 +1,10 @@
 {
     "api": {
-        "port": ${WIBL_UPLOAD_SERVER_PORT}
+        "port": ${WIBL_UPLOAD_SERVER_PORT},
+        "idle_timeout_min": 1,
+        "read_timeout_sec": 300,
+        "write_timeout_sec": 300,
+        "max_upload_mb": 10
     },
     "cloud": {
         "provider": "aws"

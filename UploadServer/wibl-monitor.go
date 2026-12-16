@@ -63,6 +63,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,6 +97,10 @@ func main() {
 	} else {
 		server_config = support.NewDefaultConfig()
 	}
+	if err = server_config.Canonicalise(); err != nil {
+		support.Errorf("invalid configuration from %q, error was: (%v)\n", *configFile, err)
+		os.Exit(1)
+	}
 
 	// Configure logging, including console and access logs
 	support.ConfigureLogging(server_config)
@@ -121,9 +126,9 @@ func main() {
 		Addr:         address,
 		Handler:      mux,
 		ErrorLog:     log.New(support.LogWriter{Logfn: support.Errorf}, "", 0),
-		IdleTimeout:  time.Minute,
-		ReadTimeout:  300 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  time.Duration(server_config.API.IdleTimeoutMin) * time.Minute,
+		ReadTimeout:  time.Duration(server_config.API.ReadTimeoutSec) * time.Second,
+		WriteTimeout: time.Duration(server_config.API.WriteTimeoutSec) * time.Second,
 		TLSConfig: &tls.Config{
 			MinVersion: tls.VersionTLS12,
 			MaxVersion: tls.VersionTLS12,
@@ -214,6 +219,30 @@ func file_transfer(w http.ResponseWriter, r *http.Request) {
 	for k, v := range r.Header {
 		support.Debugf("TRANS:    %s = %s\n", k, v)
 	}
+
+	contentLengthStr := r.Header.Get("Content-Length")
+	if contentLengthStr == "" {
+		support.LogAccess(r, http.StatusBadRequest)
+		support.Errorf("API: received empty Content-Length header\n")
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	contentLength, err := strconv.ParseInt(contentLengthStr, 10, 64)
+	if err != nil {
+		support.LogAccess(r, http.StatusBadRequest)
+		support.Errorf("API: received unvalid Content-Length header: %s\n", contentLengthStr)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	if contentLength > server_config.API.MaxUploadMB {
+		support.LogAccess(r, http.StatusBadRequest)
+		support.Errorf("API: Content-Length '%s' is too large.\n", contentLengthStr)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
 	if body, err = io.ReadAll(r.Body); err != nil {
 		support.LogAccess(r, http.StatusBadRequest)
 		support.Errorf("API: failed to read file body from POST: %s.\n", err)
