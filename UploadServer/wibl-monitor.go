@@ -75,6 +75,7 @@ import (
 )
 
 var server_config *support.Config
+var debug_logging bool = false
 
 func main() {
 	fs := flag.NewFlagSet("monitor", flag.ExitOnError)
@@ -101,6 +102,7 @@ func main() {
 		support.Errorf("invalid configuration from %q, error was: (%v)\n", *configFile, err)
 		os.Exit(1)
 	}
+	debug_logging = server_config.Logging.Level == "debug"
 
 	// Configure logging, including console and access logs
 	support.ConfigureLogging(server_config)
@@ -215,9 +217,15 @@ func file_transfer(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var result api.TransferResult
 
-	support.Debugf("TRANS: File transfer request with headers:\n")
-	for k, v := range r.Header {
-		support.Debugf("TRANS:    %s = %s\n", k, v)
+	if debug_logging {
+		support.Debugf("TRANS: File transfer request with headers:\n")
+		for k, v := range r.Header {
+			if k == "Authorization" {
+				support.Debugf("TRANS:    %s = ************************************************************************************************************\n", k)
+			} else {
+				support.Debugf("TRANS:    %s = %s\n", k, v)
+			}
+		}
 	}
 
 	contentLengthStr := r.Header.Get("Content-Length")
