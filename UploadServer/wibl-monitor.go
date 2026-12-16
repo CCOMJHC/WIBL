@@ -55,12 +55,15 @@ package main
 
 import (
 	"crypto/md5"
+	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,6 +75,7 @@ import (
 )
 
 var server_config *support.Config
+var debug_logging bool = false
 
 func main() {
 	fs := flag.NewFlagSet("monitor", flag.ExitOnError)
@@ -94,6 +98,11 @@ func main() {
 	} else {
 		server_config = support.NewDefaultConfig()
 	}
+	if err = server_config.Canonicalise(); err != nil {
+		support.Errorf("invalid configuration from %q, error was: (%v)\n", *configFile, err)
+		os.Exit(1)
+	}
+	debug_logging = server_config.Logging.Level == "debug"
 
 	// Configure logging, including console and access logs
 	support.ConfigureLogging(server_config)
@@ -118,9 +127,28 @@ func main() {
 	srv := &http.Server{
 		Addr:         address,
 		Handler:      mux,
-		IdleTimeout:  time.Minute,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		ErrorLog:     log.New(support.LogWriter{Logfn: support.Errorf}, "", 0),
+		IdleTimeout:  time.Duration(server_config.API.IdleTimeoutMin) * time.Minute,
+		ReadTimeout:  time.Duration(server_config.API.ReadTimeoutSec) * time.Second,
+		WriteTimeout: time.Duration(server_config.API.WriteTimeoutSec) * time.Second,
+		TLSConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			MaxVersion: tls.VersionTLS12,
+			CurvePreferences: []tls.CurveID{
+				tls.CurveP256,
+				tls.CurveP384,
+				tls.CurveP521,
+				tls.X25519MLKEM768,
+			},
+			CipherSuites: []uint16{
+				tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+				tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+				tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+				tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+				tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
+				tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
+			},
+		},
 	}
 
 	support.Infof("starting server on %s", srv.Addr)
@@ -189,10 +217,40 @@ func file_transfer(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var result api.TransferResult
 
-	support.Debugf("TRANS: File transfer request with headers:\n")
-	for k, v := range r.Header {
-		support.Debugf("TRANS:    %s = %s\n", k, v)
+	if debug_logging {
+		support.Debugf("TRANS: File transfer request with headers:\n")
+		for k, v := range r.Header {
+			if k == "Authorization" {
+				support.Debugf("TRANS:    %s = ************************************************************************************************************\n", k)
+			} else {
+				support.Debugf("TRANS:    %s = %s\n", k, v)
+			}
+		}
 	}
+
+	contentLengthStr := r.Header.Get("Content-Length")
+	if contentLengthStr == "" {
+		support.LogAccess(r, http.StatusBadRequest)
+		support.Errorf("API: received empty Content-Length header\n")
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	contentLength, err := strconv.ParseInt(contentLengthStr, 10, 64)
+	if err != nil {
+		support.LogAccess(r, http.StatusBadRequest)
+		support.Errorf("API: received unvalid Content-Length header: %s\n", contentLengthStr)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	if contentLength > server_config.API.MaxUploadMB {
+		support.LogAccess(r, http.StatusBadRequest)
+		support.Errorf("API: Content-Length '%s' is too large.\n", contentLengthStr)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
 	if body, err = io.ReadAll(r.Body); err != nil {
 		support.LogAccess(r, http.StatusBadRequest)
 		support.Errorf("API: failed to read file body from POST: %s.\n", err)

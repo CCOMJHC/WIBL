@@ -137,6 +137,11 @@ def process_item(item: ds.DataItem, controller: ds.CloudController, notifier: nt
         # meta.min_lon = min_lon
     except lf.PacketTranscriptionError as e:
         print(f"Error reading packet from WIBL file: {str(e)}")
+    except lf.UnknownLoggerFileVersion as e:
+        manager.logmsg(f'error: failed to convert data({local_file}): unknown logger file version, error was: {str(e)}')
+        meta.status = WIBLStatus.PROCESSING_FAILED.value
+        manager.update(meta)
+        return False
     except ts.NoTimeSource:
         manager.logmsg(f'error: failed to convert data({local_file}): no time source known.')
         meta.status = WIBLStatus.PROCESSING_FAILED.value
@@ -154,7 +159,12 @@ def process_item(item: ds.DataItem, controller: ds.CloudController, notifier: nt
         manager.update(meta)
         return False
     except UnknownAlgorithm as e:
-        manager.logmsg(f'error: failed to convert data({local_file}): {str(e)}')
+        manager.logmsg(f'error: failed to convert data({local_file}): unknown algorithm, error was: {str(e)}')
+        meta.status = WIBLStatus.PROCESSING_FAILED.value
+        manager.update(meta)
+        return False
+    except Exception as e:
+        manager.logmsg(f'error: failed to convert data({local_file}): unknown error: {str(e)}')
         meta.status = WIBLStatus.PROCESSING_FAILED.value
         manager.update(meta)
         return False

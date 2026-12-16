@@ -1,5 +1,17 @@
 # Release Notes: Logger Firmware
 
+## Firmware 1.7.1
+
+Firmware 1.7.1 addresses the following issues:
+
+* Fix bug with Over-the-air (OTA) updates where `OTAUpdater::OTAUpdater()` would crash before entering OTA mode due to heap corruption when deallocating `N0183Logger` instance.
+
+* Improve reliability of auto uploading to the [UploadServer](../UploadServer/README.md): Default to not reusing HTTPS connections to the UploadServer until we know that we have a good connection to the server; Disable connection reuse if our connection was refused, which forces HTTPS connection state to be flushed so that a new connection can be made (e.g., if the UploadServer restarted); Make `WiFiClientSecure` a single instance, reducing heap churn and speeding upload initiation.
+
+* Update dependency: `NMEA2000-library` from version 4.21.5 to version 4.25.1 (4.21.5 is no longer available in the PlatformIO archive)
+
+* Update dependency: Pin `ESP32-targz` to exact version (1.4.1) instead of greater than 1.2.9; Version 1.4.2 and later break due to C++ standard version changes not supported by `espressif32@6.4.0`.
+
 ## Firmware 1.7.0
 
 Firmware 1.7.0 addresses multiple issues in the repository, including:

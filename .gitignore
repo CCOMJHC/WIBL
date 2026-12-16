@@ -85,3 +85,7 @@ override.tf.json
 terraform.rc
 fp-info-cache
 WIBL-backups/
+
+# Cloud buld artifacts
+**/awsbuild
+*.pem
