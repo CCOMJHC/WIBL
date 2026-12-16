@@ -31,8 +31,6 @@
 #include "base64.h"
 
 #include "WiFiClientSecure.h"
-// #include "sys/time.h"
-// #include "time.h"
 #include "HTTPClient.h"
 #include "ArduinoJson.h"
 
@@ -56,7 +54,6 @@ UploadManager::UploadManager(logger::Manager *logManager)
         return;
     }
     if (port.isEmpty()) port = String("80");
-    Serial.printf("DBG: UploadManager::UploadManager(): using server: |%s|\n", server.c_str());
     m_serverURL = String("https://") + server + ":" + port + "/";
     m_uploadInterval = static_cast<unsigned long>(upload_interval.toDouble() * 1000.0);
     m_uploadDuration = static_cast<unsigned long>(upload_duration.toDouble() * 1000.0);
@@ -135,11 +132,6 @@ private:
             delete m_wifi;
             m_wifi = nullptr;
         } else {
-            // Serial.printf("DBG: using CA cert: |%s|\n", m_cert.c_str());
-            // struct timeval tv;
-            // tv.tv_sec = 1735692540;
-            // tv.tv_usec = 237470;
-            // settimeofday(&tv, nullptr);
             m_wifi->setCACert(m_cert.c_str());
         }
     }
