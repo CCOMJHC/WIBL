@@ -93,6 +93,9 @@ resource "aws_subnet" "public_subnet_1" {
     vpc_id = aws_vpc.main_vpc.id
     cidr_block = "10.0.2.0/24"
     availability_zone = "${var.region}b"
+    # Enable public IP on launch so that the UploadServer is reachable at boot, enabling us to
+    # deploy assets before the public IP address is associated with the instance.
+    map_public_ip_on_launch = true
     tags = {
       Name = "wibl-public"
     }
@@ -378,10 +381,10 @@ resource "aws_ecs_cluster_capacity_providers" "capacity_attach" {
   }
 }
 
-# Setup 'wibl-tf-ecsTaskExecutionRole' role and attach relevant policies
-# Create `wibl-tf-ecsTaskExecutionRole`
+# Setup ECS task execution role for manager and frontend and attach relevant policies
+# Create ECS task execution role
 resource "aws_iam_role" "ecs_task_execution_role" {
-  name = "wibl-tf-ecsTaskExecutionRole"
+  name = var.ecs_task_execution_role_name
   assume_role_policy = file("${var.src_path}/scripts/cloud/AWS/manager/input/task-execution-assume-role.json")
 }
 
@@ -434,10 +437,10 @@ resource "aws_iam_role_policy" "manager_s3_access_all" {
   policy = data.aws_iam_policy_document.manager_s3_access.json
 }
 
-# Associate CloudWatch policy to `ecsInstanceRole` to allow ECS tasks to send logs to CloudWatch
+# Associate CloudWatch policy to ECS task execution role to allow ECS tasks to send logs to CloudWatch
 # Create policy
 resource "aws_iam_policy" "ecs_cloudwatch_logs" {
-  name   = "wibl-tf-ecsCloudWatchLogs"
+  name   = var.ecs_cloudwatch_logs_policy_name
   policy = file("${var.src_path}/scripts/cloud/AWS/manager/input/ecs-cloudwatch-policy.json")
 }
 
@@ -1021,7 +1024,7 @@ resource "aws_location_map" "map" {
 
 # Frontend ECS task role
 resource "aws_iam_role" "ecs_frontend_task_role" {
-  name = "wibl-tf-ecsFrontEndTaskRole"
+  name = var.ecs_frontend_task_role_name
   assume_role_policy = file("${var.src_path}/scripts/cloud/AWS/manager/input/task-execution-assume-role.json")
 }
 

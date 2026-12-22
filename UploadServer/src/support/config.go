@@ -28,6 +28,7 @@ package support
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 )
@@ -35,7 +36,11 @@ import (
 // An APIParam provides parameters required to set up the server (e.g., the port to
 // listen on).
 type APIParam struct {
-	Port int `json:"port"`
+	Port            int   `json:"port"`
+	IdleTimeoutMin  int64 `json:"idle_timeout_min"`
+	ReadTimeoutSec  int64 `json:"read_timeout_sec"`
+	WriteTimeoutSec int64 `json:"write_timeout_sec"`
+	MaxUploadMB     int64 `json:"max_upload_mb"`
 }
 
 // A CloudParam provides parameters required to determine the back-end cloud structure
@@ -89,7 +94,7 @@ type Config struct {
 	Logging LoggingParam `json:"logging"`
 }
 
-// Generate a new Config object from a given JSON file.  Errors are returned
+// NewConfig Generate a new Config object from a given JSON file.  Errors are returned
 // if the file can't be opened, or if the JSON cannot be decoded to the Config type.
 func NewConfig(filename string) (*Config, error) {
 	config := new(Config)
@@ -106,13 +111,17 @@ func NewConfig(filename string) (*Config, error) {
 	return config, nil
 }
 
-// Generate a basic-functionality Config structure if there is no further information
+// NewDefaultConfig Generate a basic-functionality Config structure if there is no further information
 // from the user (e.g., not JSON configuration file).  In this case it's unlikely that
 // the upload to the S3 bucket is going to work, but at least the error messages will be
 // illuminating.
 func NewDefaultConfig() *Config {
 	config := new(Config)
 	config.API.Port = 8000
+	config.API.IdleTimeoutMin = 1
+	config.API.ReadTimeoutSec = 300
+	config.API.WriteTimeoutSec = 300
+	config.API.MaxUploadMB = 11
 	config.Cloud.Provider = "debug"
 	config.AWS.Region = "us-east-2"
 	config.AWS.UploadBucket = "UNHJHC-wibl-incoming"
@@ -129,4 +138,15 @@ func NewDefaultConfig() *Config {
 	config.Logging.MaxAge = 1
 	config.Logging.CompressRotated = true
 	return config
+}
+
+// Canonicalise Validates and updates a Config instance to prepare one or more configuration values for more efficient
+// runtime usage.
+func (c *Config) Canonicalise() error {
+	if c.API.MaxUploadMB < 1 {
+		return fmt.Errorf("config value API.MaxUploadMB must be greater than 0")
+	}
+	c.API.MaxUploadMB = c.API.MaxUploadMB * 1024 * 1024
+
+	return nil
 }

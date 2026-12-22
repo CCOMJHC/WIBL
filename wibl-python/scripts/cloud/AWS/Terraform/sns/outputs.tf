@@ -1,3 +1,7 @@
+output "conversion_topic_name" {
+    value = aws_sns_topic.conversion_topic.name
+}
+
 output "conversion_topic_arn" {
     value = aws_sns_topic.conversion_topic.arn
 }

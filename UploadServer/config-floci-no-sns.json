@@ -1,12 +1,16 @@
 {
     "api": {
-        "port": 8000
+        "port": 8000,
+        "idle_timeout_min": 1,
+        "read_timeout_sec": 300,
+        "write_timeout_sec": 300,
+        "max_upload_mb": 11
     },
     "cloud": {
         "provider": "aws"
     },
     "aws": {
-        "endpoint":         "http://localstack:4566",
+        "endpoint":         "http://floci:4566",
         "region":           "us-east-2",
         "upload_bucket":    "unhjhc-wibl-incoming"
     },

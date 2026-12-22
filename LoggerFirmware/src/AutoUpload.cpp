@@ -99,8 +99,28 @@ void UploadManager::UploadCycle(void)
     }
 }
 
-class SecureClient {
+class SecureClient final {
 public:
+
+    ~SecureClient(void)
+    {
+        delete m_wifi;
+    }
+
+    static SecureClient& instance() {
+        static SecureClient instance;
+        return instance;
+    }
+
+    WiFiClientSecure *Client(void) const
+    {
+        return m_wifi;
+    }
+
+private:
+    WiFiClientSecure    *m_wifi;
+    String              m_cert;
+
     SecureClient(void)
     {
         m_wifi = new WiFiClientSecure();
@@ -115,20 +135,6 @@ public:
             m_wifi->setCACert(m_cert.c_str());
         }
     }
-
-    ~SecureClient(void)
-    {
-        delete m_wifi;
-    }
-
-    WiFiClientSecure *Client(void) const
-    {
-        return m_wifi;
-    }
-
-private:
-    WiFiClientSecure    *m_wifi;
-    String              m_cert;
 };
 
 String AuthHeader(void)
@@ -153,23 +159,31 @@ bool UploadManager::ReportStatus(void)
     String status_json;
     serializeJson(status, status_json);
 
-    SecureClient wifi;
     HTTPClient client;
     bool rc = false; // By default ...
     String auth_header(AuthHeader());
 
     client.setConnectTimeout(m_timeout);
-    if (client.begin(*wifi.Client(), url)) {
+    // Don't turn on connection reuse until we know we can successfully connect at least once.
+    client.setReuse(false);
+    if (client.begin(*(SecureClient::instance().Client()), url)) {
         client.setTimeout(static_cast<uint16_t>(m_timeout));
         if (!auth_header.isEmpty()) {
             client.addHeader(String("Authorization"), auth_header);
         }
         int http_rc;
         if ((http_rc = client.POST(status_json)) == HTTP_CODE_OK) {
+            // Connection succeeded, try to reuse in the future
+            client.setReuse(true);
             // 200 OK is expected; in the future, there might also be some other information
             rc = true;
         } else {
             // Didn't get expected response from server
+            if (http_rc == -1) {
+                // Got a connection refused, explicitly turn off reuse before calling end() to force the client to 
+                // clear any cached state so that a new connection can be established later.
+                client.setReuse(false);
+            }
             Serial.printf("DBG: UploadManager::ReportStatus: error code %d = |%s|\n",
                 http_rc, client.errorToString(http_rc).c_str());
             rc = false;
@@ -195,7 +209,6 @@ bool UploadManager::TransferFile(fs::FS& controller, uint32_t file_id)
         return false;
     }
 
-    SecureClient wifi;
     HTTPClient client;
     bool rc = false; // By default ...
 
@@ -204,7 +217,9 @@ bool UploadManager::TransferFile(fs::FS& controller, uint32_t file_id)
     String url(m_serverURL + "update");
 
     client.setConnectTimeout(m_timeout);
-    if (client.begin(*wifi.Client(), url)) {
+    // Don't turn on connection reuse until we know we can successfully connect at least once.
+    client.setReuse(false);
+    if (client.begin(*(SecureClient::instance().Client()), url)) {
         client.setTimeout(static_cast<uint16_t>(m_timeout));
         int http_rc;
 
@@ -216,6 +231,8 @@ bool UploadManager::TransferFile(fs::FS& controller, uint32_t file_id)
 
         Serial.printf("DBG: UploadManager::TransferFile POST starting ...\n");
         if ((http_rc = client.sendRequest("POST", &f, file_size)) == HTTP_CODE_OK) {
+            // Connection succeeded, try to reuse in the future
+            client.setReuse(true);
             Serial.printf("DBG: UploadManager::TransferFile POST completed with 200OK\n");
             // If we get a 200OK then the response body should be a JSON document with information
             // about the upload (successful or unsuccessful).
@@ -245,6 +262,11 @@ bool UploadManager::TransferFile(fs::FS& controller, uint32_t file_id)
             }
         } else {
             // Didn't get expected response from server
+            if (http_rc == -1) {
+                // Got a connection refused, explicitly turn off reuse before calling end() to force the client to 
+                // clear any cached state so that a new connection can be established later.
+                client.setReuse(false);
+            }
             Serial.printf("DBG: UploadManager::TransferFile: error code %d = |%s|\n",
                 http_rc, client.errorToString(http_rc).c_str());
             rc = false;

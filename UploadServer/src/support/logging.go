@@ -145,3 +145,16 @@ func LogAccess(r *http.Request, status int) {
 		panic("Unable to write to access log.")
 	}
 }
+
+// Provide a struct that allows our custom logger to be wrapped as a standard log.Logger
+type LogWriter struct {
+	Logfn func(string, ...any)
+}
+
+func (w LogWriter) Write(b []byte) (int, error) {
+	msg := strings.TrimSpace(string(b))
+	if msg != "" {
+		w.Logfn(msg)
+	}
+	return len(b), nil
+}

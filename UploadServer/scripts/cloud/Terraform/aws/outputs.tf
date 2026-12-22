@@ -33,45 +33,45 @@ output "internet_gateway_id" {
 
 output "instance_id" {
   description = "ID of the EC2 instance"
-  value       = aws_instance.ec2_instance.id
+  value       = module.upload_server.ec2_instance_id
 }
 
-output "instance_public_ip" {
+output "upload_server_public_ip" {
   description = "Public IP address of the EC2 instance"
-  value       = aws_eip.wibl_upload_ip.public_ip
+  value       = module.public_ip.public_ip
 }
 
-output "instance_public_ip_dns" {
+output "upload_server_public_dns" {
   description = "Public IP DNS name of the EC2 instance"
-  value       = aws_eip.wibl_upload_ip.public_dns
+  value       = module.public_ip.public_dns
 }
 
 output "instance_private_ip" {
   description = "Private IP address of the EC2 instance"
-  value       = aws_instance.ec2_instance.private_ip
+  value       = module.upload_server.ec2_instance_private_ip
 }
 
-output "tls_ca_crt" {
+output "upload_server_ca_crt" {
   description = "Name of CA cert needed for HTTPS/TLS communication"
   value       = "${module.wibl_tls.certificate_directory}/ca.crt"
 }
 
 output "ssh_key_name" {
   description = "Name of the SSH key pair"
-  value       = aws_key_pair.ec2_key_pair.key_name
+  value       = module.upload_server.ec2_ssh_key_name
 }
 
 output "ssh_private_key_path" {
   description = "Path to the private SSH key file"
-  value       = local_file.private_key.filename
+  value       = module.upload_server.ec2_ssh_private_key_path
 }
 
-output "ssh_connection_command" {
+output "upload_server_ssh_connection_command" {
   description = "Command to SSH into the instance"
-  value       = "ssh -o 'IdentitiesOnly yes' -i ${local_file.private_key.filename} ec2-user@${aws_eip.wibl_upload_ip.public_ip}"
+  value       = "ssh -o 'IdentitiesOnly yes' -i ${module.upload_server.ec2_ssh_private_key_path} ec2-user@${module.public_ip.public_dns}"
 }
 
 output "security_group_id" {
   description = "ID of the security group"
-  value       = aws_security_group.wibl_upload_server.id
+  value       = module.upload_server.security_group_id
 }

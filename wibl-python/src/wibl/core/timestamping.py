@@ -137,9 +137,13 @@ def time_interpolation(filename: str, lineage: Lineage, elapsed_time_quantum: in
                                                             process_algorithms=process_algorithms,
                                                             strict_mode=strict_mode,
                                                             bad_talkers=bad_talkers)
+    except LoggerFile.UnknownLoggerFileVersion as e:
+        if verbose:
+            print(f'Failed to load file of unknown version, error was: {str(e)}')
+        raise e
     except flNoTimeSource as e:
         if verbose:
-            print(f'Failed to determine a valid time source from file: {e}')
+            print(f'Failed to determine a valid time source from file: {str(e)}')
         raise NoTimeSource()
     except UnknownAlgorithm as e:
         if verbose:
