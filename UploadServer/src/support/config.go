@@ -121,7 +121,7 @@ func NewDefaultConfig() *Config {
 	config.API.IdleTimeoutMin = 1
 	config.API.ReadTimeoutSec = 300
 	config.API.WriteTimeoutSec = 300
-	config.API.MaxUploadMB = 10
+	config.API.MaxUploadMB = 11
 	config.Cloud.Provider = "debug"
 	config.AWS.Region = "us-east-2"
 	config.AWS.UploadBucket = "UNHJHC-wibl-incoming"

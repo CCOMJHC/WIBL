@@ -4,7 +4,7 @@
         "idle_timeout_min": 1,
         "read_timeout_sec": 300,
         "write_timeout_sec": 300,
-        "max_upload_mb": 10
+        "max_upload_mb": 11
     },
     "cloud": {
         "provider": "debug"
